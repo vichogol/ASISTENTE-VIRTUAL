@@ -8,3 +8,4 @@ httpx>=0.27
 slowapi>=0.1.9
 python-multipart>=0.0.9
 openai>=1.40
+geoip2>=4.8

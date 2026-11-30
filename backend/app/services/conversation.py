@@ -3,9 +3,13 @@
 
 import re
 from dataclasses import dataclass
+from random import choice
 
 from app.services.knowledge import FAQ, normalize
-from app.services.retrieval import INTENTS, Match, tokens
+from app.services.retrieval import (
+    GENERIC_MODIFIERS, INTENT_TERMS, INTENTS, RARE_FREQUENCY, Match, Retriever,
+    qualifiers, signature, stem, tokens,
+)
 
 GREETING = re.compile(
     r"^[¡¿\s]*(?:hola(?:\s+(?:bot|asistente))?|buenas(?:\s+(?:tardes|noches)|(?=\s*[!¡,.;:-]|$))|"
@@ -13,6 +17,104 @@ GREETING = re.compile(
     re.IGNORECASE,
 )
 ASSISTANT = "Peñalolín"
+# Consultas formadas solo por una intención ("denunciar", "pagar", "horario").
+INTENT_ONLY = INTENTS | {"hora", "virtual"}
+# Variantes para las respuestas que no provienen de una ficha municipal. Las
+# respuestas oficiales del Excel nunca se reescriben.
+GREETING_REPLIES = (
+    "Soy Peñalolín. ¿En qué te puedo ayudar hoy?",
+    "Soy Peñalolín, tu asistente municipal. ¿Qué trámite o servicio necesitas revisar?",
+    "Soy Peñalolín. Cuéntame qué buscas y lo reviso en las fichas de Peñalolén.",
+    "Soy Peñalolín. ¿Sobre qué tema municipal quieres orientarte?",
+)
+THANKS_REPLIES = (
+    "¡De nada! Si te surge otra duda sobre Peñalolén, aquí estoy.",
+    "¡Con gusto! Cuando quieras puedo ayudarte con otro trámite o servicio.",
+    "¡De nada! Quedo atento a cualquier otra consulta municipal.",
+)
+IDENTITY_REPLIES = (
+    "Soy Peñalolín, el asistente virtual municipal de Peñalolén. "
+    "Puedo ayudarte a encontrar trámites, conocer sus requisitos o ubicar un recinto. ¿Qué necesitas?",
+    "Soy Peñalolín, el asistente virtual de la Municipalidad de Peñalolén. "
+    "Busco trámites, requisitos y recintos en las fichas oficiales. ¿Qué te gustaría consultar?",
+    "Soy Peñalolín, tu asistente municipal. Puedo orientarte sobre trámites, servicios y lugares de atención. ¿Por dónde empezamos?",
+)
+HELP_REPLIES = (
+    "Puedo orientarte sobre trámites y servicios de Peñalolén. "
+    "¿Qué necesitas hacer? Puedes elegir un tema o escribirlo con tus palabras.",
+    "Puedo orientarte sobre trámites, requisitos, horarios y recintos municipales. "
+    "Dime qué necesitas y busco la ficha correspondiente.",
+    "Estoy para orientarte sobre trámites y servicios de Peñalolén. "
+    "¿Qué quieres resolver hoy?",
+)
+HORARIO_REPLIES = (
+    "¿De qué recinto o servicio quieres saber el horario?",
+    "¿Qué recinto o servicio municipal te interesa? Con ese dato reviso el horario.",
+)
+UBICACION_REPLIES = (
+    "¿Qué recinto o servicio estás buscando?",
+    "Dime qué lugar o trámite buscas y reviso su dirección publicada.",
+)
+VIRTUAL_REPLIES = (
+    "¿Qué trámite necesitas hacer en línea?",
+    "¿Cuál de los trámites en línea quieres revisar?",
+)
+INTENT_REPLIES = (
+    "¿Sobre qué trámite o servicio quieres consultar?",
+    "Dime el trámite o servicio y reviso los requisitos y canales disponibles.",
+)
+OIRS_TERMS = re.compile(r"\boirs\b|oficina de informacion,? reclamos y sugerencias|atencion vecinal")
+CONTACT_VERB = re.compile(
+    r"\b(?:contactar(?:te|me|lo|la|los|las)?|comunicar(?:te|me|nos|les|se|lo|la)?|"
+    r"comunic(?:o|a|as|an|amos|arse)|"
+    r"hablar (?:contigo|con ustedes|con la muni|con el municipio|con la municipalidad)|"
+    r"escribir(?:te|les)|llamar(?:te|los|a la muni))\b"
+)
+CHANNEL_TERMS = re.compile(r"\b(?:medios?|canales?|formas?|vias?)\b")
+CONTACT_NOUN = re.compile(r"\b(?:contacto|telefonos?|correos?|emails?|mails?|whatsapp)\b")
+MUNI = re.compile(r"\b(?:muni|municipalidad|municipio|penalolen)\b")
+# Si la consulta nombra un trámite, recinto o unidad concreta, la ficha manda:
+# el intent de contacto solo cubre preguntas generales sobre canales.
+TOPIC_TERMS = frozenset({
+    "reciclaje", "piscina", "chimkowe", "licencia", "circulacion", "permiso",
+    "registro", "social", "hogares", "tramite", "transito", "obras", "vivienda",
+    "cultura", "deportes", "juzgado", "patente", "mascota", "zoonosis", "subsidio", "beca",
+})
+OIRS_REPLIES = (
+    "Puedes contactar a la OIRS por teléfono al +56 2 2486 8000, escribir a oirsdigital@penalolen.cl "
+    "o usar el canal de atención vecinal. La oficina está en Av. Grecia 8735, Peñalolén.",
+    "La OIRS atiende en Av. Grecia 8735, Peñalolén. También puedes llamar al +56 2 2486 8000, "
+    "escribir a oirsdigital@penalolen.cl o ingresar por el canal de atención vecinal.",
+    "Para contactar a la OIRS tienes el teléfono +56 2 2486 8000, el correo oirsdigital@penalolen.cl "
+    "y el canal de atención vecinal. Su dirección publicada es Av. Grecia 8735, Peñalolén.",
+)
+CHANNEL_REPLIES = (
+    "Puedes comunicarte con la Municipalidad por teléfono al +56 2 2486 8000, por el correo de la OIRS "
+    "oirsdigital@penalolen.cl, por el canal de atención vecinal o por el portal de trámites. "
+    "Si me dices el trámite, también busco la unidad responsable.",
+    "Los canales municipales son el teléfono +56 2 2486 8000, el correo oirsdigital@penalolen.cl, "
+    "la atención vecinal en línea y el portal de trámites. Cuéntame qué necesitas y te oriento con la ficha correspondiente.",
+    "Puedes usar el teléfono +56 2 2486 8000, el correo de la OIRS oirsdigital@penalolen.cl, "
+    "la atención vecinal o el portal de trámites. Dime el trámite y reviso los datos publicados.",
+)
+
+
+def contact_request(question: str) -> str | None:
+    """Detecta consultas sobre cómo contactar al municipio, no sobre un trámite."""
+    key = normalize(question)
+    if OIRS_TERMS.search(key):
+        return "oirs"
+    if tokens(question) & TOPIC_TERMS:
+        return None
+    if CONTACT_VERB.search(key) and (MUNI.search(key) or CHANNEL_TERMS.search(key) or CONTACT_NOUN.search(key)):
+        return "channels"
+    if MUNI.search(key) and (CHANNEL_TERMS.search(key) or CONTACT_NOUN.search(key)):
+        return "channels"
+    return None
+
+
+def contact_reply(kind: str, greeting: str) -> str:
+    return greeting + choice(OIRS_REPLIES if kind == "oirs" else CHANNEL_REPLIES)
 IDENTITY = re.compile(
     r"^(?:quien eres|quien me (?:habla|responde)|como te llamas|cual es tu nombre|"
     r"eres (?:un bot|un chatbot|una persona)|que eres)(?: por favor)?$"
@@ -115,7 +217,7 @@ CULTURE = Topic(
 RECYCLING = Topic(
     "reciclaje", frozenset({"reciclaje"}),
     (RECYCLING_CONTACT,),
-    (rule(RECYCLING_CONTACT, "contacto", "canales comunicacion"),),
+    (rule(RECYCLING_CONTACT, "contacto", "canales comunicacion equipo"),),
 )
 HOME = (LICENSE_OVERVIEW, PAY_PERMIT, SOCIAL_APPLY)
 CHOICES = {"pago", "ubicacion", "virtual"}
@@ -132,30 +234,22 @@ def split_greeting(message: str) -> tuple[str, str]:
 def small_talk(question: str, greeting: str) -> tuple[str, tuple[Option, ...]] | None:
     key = normalize(question)
     if key in THANKS:
-        return "¡De nada! Si te surge otra duda sobre Peñalolén, aquí estoy.", ()
+        return choice(THANKS_REPLIES), ()
     if key in SMALL_TALK:
-        return f"{greeting or '¡Hola! '}Soy {ASSISTANT}. ¿En qué te puedo ayudar hoy?", HOME
+        return f"{greeting or '¡Hola! '}{choice(GREETING_REPLIES)}", HOME
     if IDENTITY.fullmatch(key):
-        return (
-            f"{greeting or '¡Hola! '}Soy {ASSISTANT}, el asistente virtual municipal de Peñalolén. "
-            "Puedo ayudarte a encontrar trámites, conocer sus requisitos o ubicar un recinto. ¿Qué necesitas?",
-            HOME,
-        )
+        return f"{greeting or '¡Hola! '}{choice(IDENTITY_REPLIES)}", HOME
     if HELP.fullmatch(key) or not tokens(question):
-        return (
-            f"{greeting}Puedo orientarte sobre trámites y servicios de Peñalolén. "
-            "¿Qué necesitas hacer? Puedes elegir un tema o escribirlo con tus palabras.",
-            HOME,
-        )
+        return f"{greeting}{choice(HELP_REPLIES)}", HOME
     words = tokens(question)
     if words == {"horario"}:
-        return f"{greeting}¿De qué recinto o servicio quieres saber el horario?", (POOL_HOURS, CULTURE_HOURS)
+        return f"{greeting}{choice(HORARIO_REPLIES)}", (POOL_HOURS, CULTURE_HOURS)
     if words == {"ubicacion"}:
-        return f"{greeting}¿Qué recinto o servicio estás buscando?", (POOL_ADDRESS,)
+        return f"{greeting}{choice(UBICACION_REPLIES)}", (POOL_ADDRESS,)
     if words == {"virtual"}:
-        return f"{greeting}¿Qué trámite necesitas hacer en línea?", (PAY_PERMIT, LICENSE_APPOINTMENT)
-    if words and words <= INTENTS | {"hora", "virtual"}:
-        return f"{greeting}¿Sobre qué trámite o servicio quieres consultar?", HOME
+        return f"{greeting}{choice(VIRTUAL_REPLIES)}", (PAY_PERMIT, LICENSE_APPOINTMENT)
+    if words and words <= INTENT_ONLY:
+        return f"{greeting}{choice(INTENT_REPLIES)}", HOME
     return None
 
 
@@ -178,12 +272,32 @@ def topic_for(words: frozenset[str]) -> Topic | None:
 
 def clarify(topic: Topic, words: frozenset[str]) -> str | None:
     if topic is PERMIT and "circulacion" not in words:
-        return "¿Te refieres al permiso de circulación? Si buscas otro tipo de permiso, dime cuál."
+        return choice((
+            "¿Te refieres al permiso de circulación? Si buscas otro tipo de permiso, dime cuál.",
+            "¿Hablamos del permiso de circulación? Si es otro permiso, cuéntame cuál para no confundir la ficha.",
+        ))
     if topic is RECYCLING and words <= {"reciclaje", "ubicacion"}:
-        return "¿Qué material quieres reciclar? Con ese dato puedo buscar un lugar o cómo entregarlo."
+        return choice((
+            "¿Qué material quieres reciclar? Con ese dato puedo buscar un lugar o cómo entregarlo.",
+            "¿Qué tipo de reciclaje necesitas? Dime el material y reviso el punto o canal disponible.",
+        ))
     if words <= topic.focus or (topic is PERMIT and words <= topic.focus | {"pago", "ubicacion"}):
-        return f"Te puedo orientar sobre {topic.caption}. ¿Qué necesitas saber?"
+        return choice((
+            f"Te puedo orientar sobre {topic.caption}. ¿Qué necesitas saber?",
+            f"Puedo revisar {topic.caption}. ¿Buscas requisitos, horarios, costos o ubicación?",
+        ))
     return None
+
+
+NEARBY_REPLIES = (
+    "¿Te refieres a alguna de estas consultas?",
+    "Encontré estas opciones cercanas. ¿Alguna responde tu pregunta?",
+    "Puede que tu consulta esté relacionada con alguno de estos temas. ¿Cuál te sirve?",
+)
+
+
+def nearby_reply() -> str:
+    return choice(NEARBY_REPLIES)
 
 
 def suggestions(options: tuple[Option, ...], records: dict[str, FAQ]) -> list[dict[str, str]]:
@@ -194,17 +308,84 @@ def suggestions(options: tuple[Option, ...], records: dict[str, FAQ]) -> list[di
     ]
 
 
-def nearby_questions(question: str, words: frozenset[str], ranked: list[Match]) -> list[dict[str, str]]:
-    if not words or len(words) > 3 or words & INTENTS:
+def intent_options(words: frozenset[str], records: dict[str, FAQ]) -> tuple[Option, ...]:
+    """Fichas revisadas que tratan la intención consultada.
+
+    Sirve para consultas sin tema ("quiero denunciar"): en vez de ofrecer los
+    trámites más usados, muestra las fichas que efectivamente hablan de esa
+    intención.
+    """
+    terms: set[str] = set()
+    for intent in words:
+        terms |= INTENT_TERMS.get(intent, {intent})
+    roots = {stem(term) for term in terms}
+    found: dict[frozenset[str], FAQ] = {}
+    for faq in records.values():
+        if not faq.reviewed or faq.sheet != "Revisdas":
+            continue
+        if not roots & {stem(word) for word in tokens(faq.question)}:
+            continue
+        found.setdefault(signature(faq.question), faq)
+        if len(found) == 3:
+            break
+    return tuple(Option(faq.row_id, faq.question) for faq in found.values())
+
+
+def nearby_questions(
+    question: str, words: frozenset[str], ranked: list[Match], engine: "Retriever",
+) -> list[dict[str, str]]:
+    """Ofrece preguntas parecidas solo si su título cubre todo lo consultado.
+
+    Antes bastaba con que las palabras aparecieran en cualquier parte del
+    cuerpo, lo que ofrecía fichas de otros temas ("interdicción" para una hora
+    en el consultorio). Ahora el título debe sostener el tema; una palabra muy
+    poco frecuente puede completarse con el cuerpo ("plásticos" en una ficha
+    de reciclaje).
+    """
+    subjects = words - INTENTS - GENERIC_MODIFIERS
+    if not subjects or len(subjects) > 4:
         return []
-    options: dict[str, dict[str, str]] = {}
+    subject_roots = {stem(subject) for subject in subjects}
+    # Los términos poco frecuentes identifican el tema; los frecuentes son
+    # contexto ("calle" en "bache en mi calle"). Si no hay ninguno raro, se
+    # exigen todos para no ofrecer una ficha de otro tema.
+    required = {
+        subject for subject in subjects
+        if engine.stem_frequency[stem(subject)] <= RARE_FREQUENCY
+    } or set(subjects)
+    required_roots = {stem(subject) for subject in required}
+    asked = qualifiers(words)
+    options: dict[frozenset[str], dict[str, str]] = {}
     current = normalize(question)
     for item in ranked:
         faq = item.faq
-        key = normalize(faq.question)
         title = tokens(faq.question)
-        if faq.reviewed and key != current and 0 < len(faq.question) <= 140 and words < title:
-            options.setdefault(key, {"label": faq.question, "question": faq.question})
+        title_roots = {stem(word) for word in title}
+        body_roots = {stem(word) for word in tokens(faq.text)}
+        if not faq.reviewed or item.score < .45:
+            continue
+        if not required_roots <= title_roots | body_roots:
+            continue
+        # El título debe nombrar al menos un tema consultado. Que solo comparta
+        # la intención ("cómo se tramita") no basta: así se ofrecía
+        # "interdicción" para una hora en el consultorio.
+        if not subject_roots & title_roots:
+            continue
+        if any(
+            stem(subject) not in title_roots
+            and engine.stem_frequency[stem(subject)] > RARE_FREQUENCY
+            for subject in required
+        ):
+            # Una palabra común solo puede faltar del título si es el cuerpo
+            # quien la menciona de pasada; eso no identifica la ficha.
+            continue
+        # Una ficha que agrega una condición no preguntada (descuento,
+        # prescripción, fecha) no es una opción equivalente.
+        if qualifiers(title) - asked:
+            continue
+        if normalize(faq.question) == current or len(faq.question) > 140:
+            continue
+        options.setdefault(signature(faq.question), {"label": faq.question, "question": faq.question})
         if len(options) == 3:
             break
     return list(options.values())

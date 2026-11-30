@@ -23,7 +23,7 @@ test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ pag
     await route.fulfill({ json: {
       answer: 'Orientación sobre la Piscina Municipal.',
       intro: 'Aquí puedes encontrar la Piscina Municipal.',
-      sections: [{ title: 'Información del trámite', lines: ['Para tu visita:', '1. Confirma la actividad.', '2. Revisa la dirección.'] }],
+      sections: [{ title: 'Información del trámite', lines: ['Para tu visita en www.minvu.cl, revisa la información disponible.', '1. Confirma la actividad.', '2. Revisa la dirección.'] }],
       sources: [{ id: 3, pregunta: pool.service, hoja: 'Revisdas', direccion: 'Corporación Deportes' }],
       actions: [{ label: 'Ver directorio municipal', url: pool.source_url }, { label: 'Enlace inválido', url: 'javascript:alert(1)' }],
       buildings: [pool], interaction_id: '42',
@@ -44,6 +44,7 @@ test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ pag
   await page.getByRole('textbox', { name: 'Tu consulta municipal' }).fill('¿Dónde queda la Piscina Municipal?');
   await page.getByRole('button', { name: 'Enviar consulta' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Revisa la dirección.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'www.minvu.cl' })).toHaveAttribute('href', 'https://www.minvu.cl/');
   await expect(page.getByRole('link', { name: 'Enlace inválido' })).toHaveCount(0);
   await page.getByText('Ver fuente municipal', { exact: true }).click();
   await expect(page.getByText('Base municipal · Revisdas · Ficha 3')).toBeVisible();
@@ -67,6 +68,21 @@ test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ pag
   await map.getByRole('button', { name: 'Cursos y talleres de piscina' }).click();
   await expect(map).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Tu consulta municipal' })).toHaveValue(/cursos y talleres de piscina/);
+});
+
+test('convierte las URLs del texto municipal en enlaces clickeables', async ({ page }) => {
+  await page.route('**/api/chat', (route) => route.fulfill({ json: {
+    answer: 'Postula en www.minvu.cl.',
+    intro: 'Postula en www.minvu.cl.',
+    sections: [{ title: 'Información', lines: ['También puedes revisar https://www.minvu.cl/programas.'] }],
+  } }));
+
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Tu consulta municipal' }).fill('¿Dónde postulo?');
+  await page.getByRole('button', { name: 'Enviar consulta' }).click();
+  await expect(page.getByRole('link', { name: 'www.minvu.cl' })).toHaveAttribute('href', 'https://www.minvu.cl/');
+  await expect(page.getByRole('link', { name: 'https://www.minvu.cl/programas' }))
+    .toHaveAttribute('href', 'https://www.minvu.cl/programas');
 });
 
 test('acceso móvil, movimiento reducido, error temporal y derivación', async ({ page }) => {
@@ -115,7 +131,7 @@ test('saluda, aclara un tema general y responde al elegir una consulta', async (
   const input = page.getByRole('textbox', { name: 'Tu consulta municipal' });
   await input.fill('Hola');
   await input.press('Enter');
-  await expect(page.getByText('¡Hola! Soy Peñalolín. ¿En qué te puedo ayudar hoy?')).toBeVisible();
+  await expect(page.locator('.assistant-turn.replied .answer-intro').last()).toContainText('Soy Peñalolín');
   await expect(page.getByRole('list', { name: 'Consultas sugeridas' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dónde pueden ayudarte' })).toHaveCount(0);
 

@@ -57,6 +57,7 @@ ROUTES = (
 )
 
 TOPICS = (
+    (("direccion de transito", "oficina de transito", "transito"), "transito"),
     (("juzgado de policia local", "prescribir multas", "prescripcion de multa"), "juzgado"),
     (("licencia de conducir", "permiso de circulacion", "licencia clase"), "transito"),
     (("permiso de edificacion", "construccion irregular", "direccion de obras", "certificado de numero"), "obras"),
@@ -72,7 +73,7 @@ PLACE_TERMS = (
     ("juzgado", ("juzgado de policia local",)),
     ("orientales", ("complejo municipal orientales", "edificio municipal orientales", "arbolado comunal", "zoonosis")),
     ("cav", ("cav", "centro de atencion al vecino", "centro de atencion vecinal")),
-    ("consistorial", ("edificio consistorial", "edificio municipal consistorial", "oficina oirs")),
+    ("consistorial", ("edificio consistorial", "edificio municipal consistorial", "oficina oirs", "oficina de partes", "municipalidad", "muni")),
     ("chimkowe", ("chimkowe", "grecia 8787")),
     ("piscina", ("piscina municipal", "piscina temperada", "grellet de los reyes 2101")),
     ("san-luis", ("centro civico san luis", "centro civico y cultural san luis", "biblioteca san luis")),

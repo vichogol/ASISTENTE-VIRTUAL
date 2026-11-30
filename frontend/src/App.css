@@ -126,6 +126,7 @@
 .location svg { margin-top: 2px; }
 .answer-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
 .answer-actions a { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #dce6f6; padding: 6px 10px; border-radius: 8px; background: white; text-decoration: none; font-size: .84rem; font-weight: 650; }
+.answer .inline-link { color: var(--blue); font-weight: 650; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 2px; }
 .referral { margin-top: 13px; background: #fff7eb; border-radius: 0 10px 10px 0; border-left: 4px solid var(--orange); padding: 10px 13px; }
 .referral h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .contact-details { display: grid; justify-items: start; font-size: .89rem; }

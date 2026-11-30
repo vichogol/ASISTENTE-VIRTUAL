@@ -96,6 +96,48 @@ def test_fuzzy_retrieval_resolves_distinctive_typos(message, source_id):
     assert result["match"]["method"] == "difusa"
 
 
+@pytest.mark.parametrize("message", [
+    "¿Dónde puedo contactar la OIRS?",
+    "¿Qué medios tengo para comunicarte con la muni?",
+    "¿Cuál es el correo de la muni?",
+    "¿Cuál es el teléfono de la municipalidad?",
+])
+def test_contact_questions_use_published_channels(message):
+    result = asyncio.run(rag.answer(message))
+    assert result["referral"]["unit"].endswith("(OIRS)")
+    assert result["actions"] and not result["sources"]
+    assert "+56 2 2486 8000" in result["intro"]
+
+
+def test_conversation_replies_vary_between_turns():
+    replies = {asyncio.run(rag.answer("Hola"))["intro"] for _ in range(24)}
+    assert len(replies) > 1
+
+
+def test_contact_intent_does_not_hijack_a_topic_faq():
+    result = asyncio.run(rag.answer("¿Cómo puedo contactar al equipo de reciclaje?"))
+    assert result["sources"][0]["id"] == 126
+    assert not result["referral"]
+
+
+@pytest.mark.parametrize(("message", "source_id"), [
+    ("La muni tiene redes sociales?", 19),
+    ("¿Dónde encuentro las redes sociales de la muni?", 19),
+    ("Tienen instagram?", 19),
+    ("Qué ayudas sociales entrega la muni?", 359),
+    ("Hay talleres para adultos mayores?", 345),
+])
+def test_general_paraphrases_connect_with_a_specific_faq(message, source_id):
+    result = asyncio.run(rag.answer(message))
+    assert result["sources"][0]["id"] == source_id
+    assert not result["referral"]
+
+
+def test_a_single_broad_word_still_offers_options_instead_of_asserting_a_faq():
+    result = asyncio.run(rag.answer("becas"))
+    assert result["suggestions"] and not result["sources"]
+
+
 def test_new_recinto_has_a_published_address_and_navigation():
     result = asyncio.run(rag.answer("¿Dónde queda ChileAtiende?"))
     place, = result["buildings"]

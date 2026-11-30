@@ -4,10 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 type Widget = {
   render: (node: HTMLElement, options: {
     sitekey: string;
+    size?: 'normal' | 'compact' | 'flexible' | 'invisible';
+    execution?: 'render' | 'execute';
     callback: (token: string) => void;
     'expired-callback': () => void;
     'error-callback': () => void;
   }) => string;
+  execute: (id: string) => void;
   remove: (id: string) => void;
   reset: (id: string) => void;
 };
@@ -47,11 +50,22 @@ export function Turnstile({ siteKey, cycle, onToken }:
     loadWidget().then(() => {
       if (disposed || !anchor.current) return;
       if (!window.turnstile) throw new Error('Verificación no disponible');
-      widget.current = window.turnstile.render(anchor.current, {
+      const id = window.turnstile.render(anchor.current, {
         sitekey: siteKey,
+        size: 'invisible',
+        execution: 'execute',
         callback: onToken,
-        'expired-callback': () => onToken(undefined),
+        'expired-callback': () => { onToken(undefined); setAttempt((value) => value + 1); },
         'error-callback': () => { onToken(undefined); setError(true); },
+      });
+      widget.current = id;
+      queueMicrotask(() => {
+        if (disposed) return;
+        try {
+          window.turnstile?.execute(id);
+        } catch {
+          setError(true);
+        }
       });
     }).catch(() => { if (!disposed) setError(true); });
     return () => {
@@ -62,7 +76,16 @@ export function Turnstile({ siteKey, cycle, onToken }:
   }, [siteKey, onToken, attempt]);
 
   useEffect(() => {
-    if (cycle && widget.current) window.turnstile?.reset(widget.current);
+    const id = widget.current;
+    if (!cycle || !id) return;
+    queueMicrotask(() => {
+      try {
+        window.turnstile?.reset(id);
+        window.turnstile?.execute(id);
+      } catch {
+        setError(true);
+      }
+    });
   }, [cycle]);
 
   return <div className="captcha">

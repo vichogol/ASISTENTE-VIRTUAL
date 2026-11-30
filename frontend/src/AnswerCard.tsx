@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { type Building, type ChatResponse, type Contact, safeLink, saveFeedback } from './api.ts';
 import { Icon } from './Icons.tsx';
 import { BuildingPhoto } from './BuildingPhoto.tsx';
@@ -52,7 +52,7 @@ export function AnswerCard({ data, session, onMap, onQuestion, busy }: {
   }
 
   return <article className="answer">
-    <p className="answer-intro">{data.intro ?? data.answer}</p>
+    <p className="answer-intro"><LinkifiedText text={data.intro ?? data.answer}/></p>
     {data.sections.map((section, index) => <section key={index} className="answer-section">
       <h3>{section.title}</h3>
       <SectionBody lines={section.lines}/>
@@ -97,6 +97,28 @@ export function AnswerCard({ data, session, onMap, onQuestion, busy }: {
 
 const ORDERED = /^(?:\d+[.)]|\(\d+\))\s+/;
 const BULLET = /^(?:[•▪-])\s*/;
+const INLINE_URL = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+const TRAILING_URL_PUNCTUATION = /[.,;:!?)}\]]+$/;
+
+function LinkifiedText({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(INLINE_URL)) {
+    const raw = match[0];
+    const start = match.index ?? cursor;
+    const shown = raw.replace(TRAILING_URL_PUNCTUATION, '');
+    const trailing = raw.slice(shown.length);
+    if (start > cursor) parts.push(text.slice(cursor, start));
+    const href = safeLink(shown.startsWith('www.') ? 'https://' + shown : shown);
+    parts.push(href
+      ? <a key={'url-' + start} className="inline-link" href={href} target="_blank" rel="noreferrer">{shown}</a>
+      : shown);
+    if (trailing) parts.push(trailing);
+    cursor = start + raw.length;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
+}
 
 function lineType(line: string) {
   if (ORDERED.test(line)) return 'ol';
@@ -113,7 +135,7 @@ function SectionBody({ lines }: { lines: string[] }) {
     else groups.push({ type, lines: [line] });
   }
   return groups.map(({ type: Tag, lines: group }, i) => Tag === 'p'
-    ? <p key={i}>{group[0]}</p>
-    : <Tag key={i}>{group.map((line, j) => <li key={j}>{line.replace(Tag === 'ol' ? ORDERED : BULLET, '')}</li>)}</Tag>
+    ? <p key={i}><LinkifiedText text={group[0]}/></p>
+    : <Tag key={i}>{group.map((line, j) => <li key={j}><LinkifiedText text={line.replace(Tag === 'ol' ? ORDERED : BULLET, '')}/></li>)}</Tag>
   );
 }

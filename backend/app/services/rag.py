@@ -9,18 +9,50 @@ import re
 import sqlite3
 from functools import lru_cache
 from pathlib import Path
+from random import choice
+from urllib.parse import urlsplit
 from zipfile import BadZipFile
 
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.config import settings
-from app.services import conversation, learning
+from app.services import conversation, learning, reasoning
 from app.services.knowledge import EXCEL, FAQ, normalize, read_faqs, redact
-from app.services.municipal import OIRS, PLACES, PORTAL, place_ids, related_places, referral, routing
+from app.services.municipal import OIRS, OIRS_PAGE, PLACES, PORTAL, place_ids, related_places, referral, routing
 from app.services.retrieval import SENSITIVE_CASE, Match, Retriever, confident_match, tokens
 
 logger = logging.getLogger(__name__)
 YEAR = re.compile(r"\b20\d{2}\b")
+LICENSE_RENEWAL_LINK = (
+    "https://tramites.penalolen.cl/Tramites/ver/"
+    "renovacion-online-de-licencia-de-b---c---d---f"
+)
+TAG_FINE_PAYMENT_LINK = (
+    "https://tramites.penalolen.cl/Tramites/ver/"
+    "pagos-on-line-multas-tag-infraccion"
+)
+# Destinos que la Municipalidad publica en su propio portal. Se evalúan con
+# las palabras de la consulta para no usar una página de renovación cuando la
+# persona pregunta cómo obtener su primera licencia, por ejemplo.
+DIRECT_PROCEDURE_LINKS = (
+    (
+        frozenset({"licencia"}),
+        frozenset({"renovar", "renuevo", "renueva", "renovacion", "renovaciones"}),
+        "Renovar licencia de conducir en línea",
+        LICENSE_RENEWAL_LINK,
+    ),
+    (
+        frozenset({"tag"}),
+        frozenset({"pagar", "pago", "pagarla", "pagarlas", "cancelar", "cancelo"}),
+        "Pagar multas TAG en línea",
+        TAG_FINE_PAYMENT_LINK,
+    ),
+)
+WEB_ACTION_TERMS = frozenset({
+    "pagar", "pago", "cancelar", "cancelo", "renovar", "renuevo", "renueva",
+    "renovacion", "renovaciones", "agendar", "agenda", "solicitar", "solicito",
+    "tramitar", "tramito", "inscribir", "inscripcion", "postular", "postulo",
+})
 
 
 @lru_cache(maxsize=4)
@@ -96,6 +128,24 @@ def suggested_turn(text: str, options: tuple[conversation.Option, ...]) -> dict[
     return chat_turn(text, conversation.suggestions(options, engine.faqs) if engine else [])
 
 
+def contact_turn(greeting: str, kind: str) -> dict[str, object]:
+    """Responde con los canales publicados, sin inventar una ficha."""
+    engine = available_index()
+    text = conversation.contact_reply(kind, greeting)
+    return {
+        "answer": text, "intro": text,
+        "suggestions": conversation.suggestions(conversation.HOME, engine.faqs) if engine else [],
+        "sections": [], "sources": [],
+        "actions": [
+            {"label": "Abrir canal de atención vecinal (OIRS)", "url": OIRS_PAGE},
+            {"label": "Ver portal de trámites", "url": PORTAL},
+        ],
+        "referral": referral(OIRS),
+        "buildings": related_places("oficina oirs", None, OIRS),
+        "interaction_id": None, "match": None,
+    }
+
+
 def direct_intro(faq: FAQ) -> str | None:
     first = faq.lines[0]
     # Preserve the official wording. Lists and long passages have their own layout.
@@ -104,32 +154,97 @@ def direct_intro(faq: FAQ) -> str | None:
     return None
 
 
+def official_portal_url(url: str) -> bool:
+    """Only automatic links from municipal Peñalolén web properties are in scope."""
+    try:
+        host = (urlsplit(url).hostname or "").casefold()
+    except ValueError:
+        return False
+    return host == "penalolen.cl" or host.endswith(".penalolen.cl")
+
+
+def direct_procedure(question: str) -> tuple[str, str] | None:
+    question_words = set(normalize(question).split())
+    for subjects, actions, label, url in DIRECT_PROCEDURE_LINKS:
+        if subjects <= question_words and actions & question_words:
+            return label, url
+    return None
+
+
+def faq_actions(faq: FAQ, question: str = "") -> list[dict[str, str]]:
+    """Return scoped official destinations that perform the action requested."""
+    question_words = set(normalize(question).split())
+    direct = direct_procedure(question)
+    urls = [direct[1]] if direct else []
+    for url in faq.links:
+        # The municipal home page is not a useful destination for a procedure;
+        # send residents to the actual procedure portal instead.
+        if normalize(url).rstrip("/") in {"https www penalolen cl", "https penalolen cl"}:
+            url = PORTAL
+        if official_portal_url(url) and url not in urls:
+            urls.append(url)
+
+    # Some cards lack a direct municipal URL. When the question asks to make a
+    # procedure online, give the official search portal instead of an unrelated
+    # third-party link stored in the workbook.
+    if not urls and (
+        normalize(faq.category) == "tramites" or WEB_ACTION_TERMS & question_words
+    ):
+        urls.append(PORTAL)
+
+    actions = []
+    for index, url in enumerate(urls, 1):
+        if direct and url == direct[1]:
+            label = direct[0]
+        elif normalize(url).rstrip("/") == normalize(PORTAL).rstrip("/"):
+            label = "Buscar en el portal municipal de trámites"
+        elif "/tramites/ver/" in url.lower():
+            label = "Abrir trámite en línea"
+        else:
+            label = "Abrir enlace oficial" if len(urls) == 1 else f"Abrir enlace oficial {index}"
+        actions.append({"label": label, "url": url})
+    return actions
+
+
 async def answer(message: str, session: str | None = None) -> dict[str, object]:
     question, greeting = conversation.split_greeting(message)
     individual = bool(SENSITIVE_CASE.search(normalize(question))) or redact(question) != question
-    social = conversation.small_talk(question, greeting) if not individual else None
-    if social:
-        return await asyncio.to_thread(suggested_turn, *social)
-
+    contact = conversation.contact_request(question) if not individual else None
+    if contact:
+        return await asyncio.to_thread(contact_turn, greeting, contact)
     words = tokens(question)
+    engine = await asyncio.to_thread(available_index)
+    social = conversation.small_talk(question, greeting) if not individual else None
+    if social and words == {"ubicacion"} and place_ids(normalize(question)):
+        # La pregunta genérica "¿dónde queda...?" no debe tapar un recinto que
+        # sí está en el directorio municipal ("la muni", "la municipalidad").
+        social = None
+    if social:
+        text, options = social
+        if engine and words and words <= conversation.INTENT_ONLY:
+            # "Quiero denunciar" no tiene tema, pero sí una intención con fichas
+            # propias: se ofrecen esas antes que los trámites más usados.
+            options = conversation.intent_options(words, engine.faqs) or options
+        return await asyncio.to_thread(suggested_turn, text, options)
+
     topic = conversation.topic_for(words)
     requested_years = set(YEAR.findall(question))
-    if topic and not individual and not requested_years:
-        follow_up = conversation.clarify(topic, words)
-        if follow_up:
-            return await asyncio.to_thread(suggested_turn, greeting + follow_up, topic.options)
 
-    engine = await asyncio.to_thread(available_index)
     if engine and not individual and not requested_years:
         corrected = engine.correct_keywords(words)
         if corrected != words:
             words = corrected
             topic = conversation.topic_for(words)
-            follow_up = conversation.clarify(topic, words) if topic else None
-            if follow_up:
-                suggestions = conversation.suggestions(topic.options, engine.faqs)
-                return chat_turn(greeting + follow_up, suggestions)
+
     ranks, selected = await asyncio.to_thread(retrieve, engine, question)
+    # La aclaración temática solo se usa cuando la búsqueda no encontró una
+    # ficha con evidencia suficiente. Antes bloqueaba paráfrasis válidas como
+    # "dónde pago el permiso de circulación".
+    if topic and not individual and not requested_years and selected is None:
+        follow_up = conversation.clarify(topic, words)
+        if follow_up:
+            return await asyncio.to_thread(suggested_turn, greeting + follow_up, topic.options)
+
     can_apply_keyword = (
         selected.method in {"similar", "palabras_clave"} if selected else not any(item.eligible for item in ranks)
     )
@@ -141,10 +256,21 @@ async def answer(message: str, session: str | None = None) -> dict[str, object]:
             selected = Match(faq, .82, "palabras_clave", True)
             ranks = [selected, *(item for item in ranks if item.faq.key != faq.key)]
 
+    place_query = "ubicacion" in words and bool(place_ids(normalize(question)))
+    if selected is None and engine and not individual and not requested_years and not place_query:
+        reasoned = await reasoning.reason(question, engine, ranks)
+        if reasoned:
+            selected = reasoned
+            ranks = [selected, *(item for item in ranks if item.faq.key != reasoned.faq.key)]
+
     if selected is None and not individual and not requested_years:
-        adjacent = conversation.nearby_questions(question, words, ranks)
+        locations = place_ids(normalize(question)) if "ubicacion" in words else []
+        adjacent = (
+            conversation.nearby_questions(question, words, ranks, engine)
+            if engine and not locations else []
+        )
         if adjacent:
-            return chat_turn(f"{greeting}¿Te refieres a alguna de estas consultas?", adjacent)
+            return chat_turn(f"{greeting}{conversation.nearby_reply()}", adjacent)
 
     faq = selected.faq if selected else None
     lead = ranks[0].faq if ranks and ranks[0].score >= .72 else None
@@ -178,16 +304,24 @@ async def answer(message: str, session: str | None = None) -> dict[str, object]:
         routing_query = f"{question} {topic.caption}" if topic else question
         destination = routing(routing_query, lead)
         if topic:
-            text = (
+            text = choice((
                 f"Puedo orientarte sobre {topic.caption}, pero no encontré una ficha que confirme "
-                "el detalle que preguntas. La unidad indicada abajo puede ayudarte a aclararlo."
-            )
+                "el detalle que preguntas. La unidad indicada abajo puede ayudarte a aclararlo.",
+                f"Revisé {topic.caption} y no encontré el dato específico que necesitas. "
+                "Puedes precisar tu consulta o usar el canal municipal indicado abajo.",
+                f"No encontré una ficha de {topic.caption} que responda exactamente eso. "
+                "La unidad de atención indicada abajo puede confirmarte el detalle.",
+            ))
         else:
-            text = (
+            text = choice((
                 "Revisé las fichas de Peñalolén y no encontré una respuesta que pueda confirmarte. "
                 "Si me dices el nombre del trámite o del servicio, puedo buscar de nuevo. "
-                "También puedes consultar directamente con el canal municipal indicado abajo."
-            )
+                "También puedes consultar directamente con el canal municipal indicado abajo.",
+                "No encontré una ficha municipal que confirme esa consulta. "
+                "Prueba con el nombre del trámite o del servicio, o revisa el canal de atención indicado abajo.",
+                "Busqué en las fichas de Peñalolén y no encontré una respuesta suficientemente precisa. "
+                "Si precisas el trámite o servicio, vuelvo a buscar; también puedes usar el canal municipal de abajo.",
+            ))
     else:
         if faq.reviewed:
             excerpt = await select_intro(question, faq) or direct_intro(faq)
@@ -204,8 +338,7 @@ async def answer(message: str, session: str | None = None) -> dict[str, object]:
         if lines:
             sections = [{"title": "Información del trámite", "lines": lines}]
         sources = [faq.source()]
-        actions = [{"label": f"Abrir enlace de la ficha {i}" if len(faq.links) > 1 else "Abrir enlace de la ficha",
-                    "url": url} for i, url in enumerate(faq.links, 1)]
+        actions = faq_actions(faq, question)
     if destination and not actions:
         actions = [{"label": "Ver portal de trámites", "url": PORTAL}]
     try:

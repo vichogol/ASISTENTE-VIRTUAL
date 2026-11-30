@@ -11,6 +11,7 @@ Actualizado el 26 de noviembre de 2026.
 - Three.js se carga al abrir el visor. La escena incorpora elevación real, red vial, parques y árboles representativos. El foco de cámara se anima al elegir un recinto, y pasa directamente a la nueva vista con movimiento reducido. La lista, las fotos y los enlaces permanecen disponibles si WebGL no funciona.
 - Chimkowe, Consistorial y Yunus tienen modelos diferenciados a partir de huellas cartográficas y referencias visuales. Fachadas, cubiertas, materiales y jardinería tienen un nivel de detalle orientativo.
 - Peñalolín se presenta antes de la recuperación RAG cuando recibe un saludo o una pregunta como «¿Quién eres?». Las consultas abreviadas combinan intención y palabras clave. La búsqueda difusa corrige cambios de una letra y transposiciones si el vocabulario de las fichas ofrece una interpretación clara.
+- La recuperación combina lógica local contextual con una expansión opcional mediante FreeLLMAPI. El modelo solo propone sinónimos y nombres probables para buscar; la respuesta se toma de una ficha oficial revisada. El nombre del modelo se configura con `FREELLMAPI_MODEL` (por defecto `auto`), así se puede cambiar por uno de menor consumo sin modificar el código. La capa local funciona si no hay clave o proveedor disponible; los resúmenes de IA están apagados por defecto.
 - Recuperación con el Excel oficial y opción de añadir Chroma. La base se consulta en modo lectura. El servicio ofrece derivación en caso de incertidumbre, ausencia de evidencia o consultas sobre expedientes particulares.
 - Historial auditable en SQLite, con feedback por sesión, umbrales y control de vigencia por versión de ficha. El sistema ajusta la recuperación de fichas municipales existentes.
 - La lógica en `backend/app/services/` queda disponible para futuros canales. El alcance de esta entrega es la aplicación web y su API.
@@ -26,7 +27,7 @@ Actualizado el 26 de noviembre de 2026.
 | Interfaz, fotos y visor | `frontend/src/MapViewport.tsx`, `mapScene.ts`, `mapBuildings.ts`, `mapLandscape.ts` y `frontend/public/recintos/` |
 | Pruebas | `backend/tests/` y `frontend/tests/` |
 
-La puesta en producción requiere configurar el origen HTTPS y, si se activan, el captcha y el proveedor de IA. Mantén los contactos y recintos alineados con los enlaces oficiales guardados en el catálogo. Los enlaces de una ficha provienen del Excel. La derivación usa el directorio oficial para indicar dónde confirmar información que cambia con el tiempo.
+La puesta en producción requiere configurar el origen HTTPS y, si se activan, el captcha y el proveedor de IA. Para cambiar de modelo, define `FREELLMAPI_MODEL` en `backend/.env` con un nombre aceptado por el router y reinicia el backend. El repositorio conserva `auto` como valor por defecto; el modelo objetivo de menor consumo aún debe elegirse en el proveedor. Mantén los contactos y recintos alineados con los enlaces oficiales guardados en el catálogo. Los enlaces de una ficha provienen del Excel, salvo las rutas directas explícitas del portal municipal. La derivación usa el directorio oficial para indicar dónde confirmar información que cambia con el tiempo.
 
 ## Fotografías y cartografía
 

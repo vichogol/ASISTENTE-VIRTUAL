@@ -18,7 +18,13 @@ def main() -> None:
     if not faqs:
         raise ValueError("La base no contiene fichas utilizables")
     name = snapshot_name(engine.revision)
-    documents = [f"{faq.question}\n{faq.tags}\n{faq.category}" for faq in faqs]
+    # El cuerpo importa: una ficha puede decir "consultar si posee multas"
+    # aunque su título hable de "saber si tengo multas". Incluirlo permite
+    # conectar paráfrasis que no repiten las palabras del título.
+    documents = [
+        f"{faq.question}\n{faq.tags}\n{faq.category}\n{faq.text[:700]}"
+        for faq in faqs
+    ]
     vectors = embed(documents)
     client = get_client()
     collection = client.get_or_create_collection(name=name, metadata={

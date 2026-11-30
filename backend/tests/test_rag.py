@@ -33,6 +33,37 @@ def test_paraphrase_preserves_payment_intent():
     assert not result["referral"]
 
 
+def test_tag_payment_prefers_the_direct_municipal_procedure_link():
+    faq = rag.get_index().faqs["Revisdas:566"]
+
+    actions = rag.faq_actions(faq, "Como puedo pagar mis multas de tag?")
+
+    assert actions[0] == {
+        "label": "Pagar multas TAG en línea",
+        "url": "https://tramites.penalolen.cl/Tramites/ver/pagos-on-line-multas-tag-infraccion",
+    }
+    assert all("proexsi.cl" not in action["url"] for action in actions)
+
+
+def test_external_workbook_link_is_not_offered_automatically():
+    faq = rag.get_index().faqs["Revisdas:566"]
+
+    actions = rag.faq_actions(faq, "Como consulto mis multas de tag?")
+
+    assert actions == []
+
+
+def test_existing_first_party_procedure_link_is_preserved():
+    faq = rag.get_index().faqs["Revisdas:254"]
+
+    actions = rag.faq_actions(faq, "Como obtengo mi patente profesional?")
+
+    assert actions == [{
+        "label": "Abrir trámite en línea",
+        "url": "https://tramites.penalolen.cl/Tramites/ver/solicitud-de-patente-profesional",
+    }]
+
+
 def test_no_confident_context_does_not_invoke_model(monkeypatch):
     async def must_not_call(*args):
         pytest.fail("Se llamó al modelo sin evidencia")

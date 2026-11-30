@@ -13,6 +13,7 @@ os.environ.setdefault("RATE_LIMIT", "30/minute")
 os.environ["LEARNING_ENABLED"] = "false"
 os.environ["SEMANTIC_SEARCH"] = "false"
 os.environ["AI_SUMMARY_ENABLED"] = "false"
+os.environ["AI_ROUTER_ENABLED"] = "false"
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:5173")
 
 import pytest  # noqa: E402

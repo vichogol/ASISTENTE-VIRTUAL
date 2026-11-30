@@ -24,6 +24,20 @@ const TOPICS: { label: string; question: string; icon: IconName; color: string }
 ];
 type Turn = { question: string; data?: ChatResponse; error?: string };
 
+// Una respuesta instantánea se siente artificial. Mantenemos el indicador de
+// "buscando" entre 1,5 y 2,5 segundos sin retrasar los errores.
+const REPLY_MIN_MS = 1500;
+const REPLY_MAX_MS = 2500;
+
+async function withNaturalReply<T>(work: Promise<T>): Promise<T> {
+  const started = performance.now();
+  const result = await work;
+  const target = REPLY_MIN_MS + Math.random() * (REPLY_MAX_MS - REPLY_MIN_MS);
+  const remaining = target - (performance.now() - started);
+  if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+  return result;
+}
+
 function browserSession() {
   const random = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
   try {
@@ -100,7 +114,7 @@ export default function App() {
     const pendingTurn = { question: question.trim() };
     setTurns((previous) => retry ? [...previous.slice(0, -1), pendingTurn] : [...previous, pendingTurn]);
     try {
-      const data = await sendQuestion(pendingTurn.question, session, token);
+      const data = await withNaturalReply(sendQuestion(pendingTurn.question, session, token));
       setTurns((previous) => [...previous.slice(0, -1), { ...pendingTurn, data }]);
     } catch (failure) {
       let error = 'No pude conectarme en este momento. Puedes volver a intentar o llamar a la OIRS.';
