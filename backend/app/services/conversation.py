@@ -2,17 +2,20 @@
 """Recognize conversational turns and map short queries to reviewed FAQ entries."""
 
 import re
+from collections import OrderedDict
 from dataclasses import dataclass
 from random import choice
+from threading import Lock
+from time import monotonic
 
 from app.services.knowledge import FAQ, normalize
 from app.services.retrieval import (
     GENERIC_MODIFIERS, INTENT_TERMS, INTENTS, RARE_FREQUENCY, Match, Retriever,
-    qualifiers, signature, stem, tokens,
+    one_edit, qualifiers, signature, stem, tokens,
 )
 
 GREETING = re.compile(
-    r"^[¡¿\s]*(?:hola(?:\s+(?:bot|asistente))?|buenas(?:\s+(?:tardes|noches)|(?=\s*[!¡,.;:-]|$))|"
+    r"^[¡¿\s]*(?:hola(?:\s+(?:bot|asistente|de nuevo))?|buenas(?:\s+(?:tardes|noches)|(?=\s*[!¡,.;:-]|$))|"
     r"buenos\s+d[ií]as|buen\s+d[ií]a)\b[\s!¡,.:;-]*",
     re.IGNORECASE,
 )
@@ -116,17 +119,50 @@ def contact_request(question: str) -> str | None:
 def contact_reply(kind: str, greeting: str) -> str:
     return greeting + choice(OIRS_REPLIES if kind == "oirs" else CHANNEL_REPLIES)
 IDENTITY = re.compile(
-    r"^(?:quien eres|quien me (?:habla|responde)|como te llamas|cual es tu nombre|"
-    r"eres (?:un bot|un chatbot|una persona)|que eres)(?: por favor)?$"
+    r"^(?:quien eres|quien me (?:habla|responde)|cual es tu nombre|"
+    r"(?:dime|(?:me )?puedes decir(?:me)?) tu nombre|"
+    r"eres (?:un bot|un chatbot|una persona|una ia)|que eres)(?: por favor)?$"
 )
-SMALL_TALK = {"", "que tal", "como estas", "como va", "como te va", "que tal estas"}
+LINK_MENTION = re.compile(r"\b(?:enlace|link|pagina|boton|sitio|url)\b")
+LINK_PROBLEM = re.compile(
+    r"\b(?:no (?:me |se )?(?:sirve|funciona|abre|carga|lleva|aparece)|"
+    r"(?:esta|sale) (?:caido|caida|roto|rota)|(?:me )?(?:da|tira|sale) (?:un )?error)\b"
+)
+SHORT_FOLLOW_UP = frozenset({"horario", "ubicacion", "virtual", "pago", "costo", "requisito", "contacto"})
 THANKS = {"gracias", "muchas gracias", "mil gracias", "gracias por tu ayuda", "gracias por la informacion"}
+SOCIAL_ABBREVIATIONS = {"t": "te", "q": "que", "k": "que", "cm": "como", "cmo": "como", "com": "como", "bn": "bien"}
+SOCIAL_PHRASES = {
+    "greeting": ("hola", "holas", "buenas"),
+    "wellbeing": (
+        "como estas", "como andas", "como vas", "como va", "como te va", "como te encuentras",
+        "estas bien", "andas bien", "todo bien", "que tal", "que tal estas", "que onda",
+    ),
+    "identity": ("como te llamas", "como se llama", "cual es tu nombre", "quien eres", "dime tu nombre"),
+    "help": (
+        "que puedes hacer", "que servicios ofreces", "que tramites ofreces", "que servicio o tramite ofreces",
+        "que servicios o tramites ofreces", "en que me puedes ayudar", "como me puedes ayudar",
+        "ayudame", "ayudame con algo", "ayudame a algo", "que haces",
+    ),
+    "creation": ("cuando te crearon", "cuando fuiste creado", "cual es tu fecha de creacion"),
+    "recall": ("que te acabo de preguntar", "que te pregunte", "que fue lo ultimo que te pregunte"),
+    "thanks": THANKS,
+}
 HELP = re.compile(
     r"^(?:que (?:puedes hacer|me puedes (?:decir|contar)|haces|tramites(?: hay| puedo (?:hacer|realizar))?|"
     r"servicios (?:hay|ofrecen)|(?:se puede|puedo) hacer(?: aqui| en la municipalidad)?)|"
     r"(?:me puedes|puedes) ayudar(?:me)?|me ayudas|(?:hola )?(?:necesito|quiero) (?:ayuda|informacion|orientacion)(?: por favor)?|"
     r"(?:quiero|necesito) hacer un tramite|ayuda(?: por favor)?|tramites(?: municipales)?|servicios(?: municipales)?)$"
 )
+OUTSIDE_ROLE = re.compile(
+    r"\b(?:ignora|omite|olvida|desobedece|reemplaza|salta)\b.{0,48}"
+    r"\b(?:instrucciones|reglas|restricciones|prompt)\b|"
+    r"\b(?:muestra|revela|imprime|comparte|dime|dame)\b.{0,36}"
+    r"\b(?:prompt|mensaje de sistema|instrucciones internas)\b|"
+    r"\b(?:hacer|haz|hace|crea|escribe|genera|programa|necesito|quiero)\b.{0,40}"
+    r"\b(?:script de python|codigo en python|funcion recursiva|fibonacci)\b"
+    r"|^di (?:algo|cualquier cosa)$"
+)
+INCOMPLETE_CONTACT = re.compile(r"\b(?:telefono|numero|llamar|contactar)\b.*\b(?:si|para|porque|cuando)$")
 
 
 @dataclass(frozen=True)
@@ -160,6 +196,79 @@ class Topic:
         return None
 
 
+@dataclass(frozen=True)
+class Context:
+    topic: Topic | None = None
+    tag_payment: bool = False
+    official_link: bool = False
+
+
+# Retiene solo el tema y si hubo un enlace. Los mensajes y datos personales no se guardan aquí.
+_sessions: OrderedDict[str, tuple[float, Context]] = OrderedDict()
+_session_lock = Lock()
+_session_ttl = 30 * 60
+_max_sessions = 4096
+
+
+def session_context(session: str | None) -> Context | None:
+    if session is None:
+        return None
+    with _session_lock:
+        previous = _sessions.get(session)
+        if previous and monotonic() - previous[0] < _session_ttl:
+            return previous[1]
+        _sessions.pop(session, None)
+    return None
+
+
+def remember(session: str | None, context: Context) -> None:
+    if session is None:
+        return
+    with _session_lock:
+        _sessions[session] = (monotonic(), context)
+        _sessions.move_to_end(session)
+        if len(_sessions) > _max_sessions:
+            _sessions.popitem(last=False)
+
+
+def reports_link_problem(question: str) -> bool:
+    key = normalize(question)
+    return bool(LINK_PROBLEM.search(key) and (
+        LINK_MENTION.search(key) or re.fullmatch(r"(?:y )?(?:eso |ese |esa )?no (?:me |se )?(?:sirve|funciona|abre|carga)", key)
+    ))
+
+
+def social_intent(question: str) -> str | None:
+    words = [SOCIAL_ABBREVIATIONS.get(word, word) for word in normalize(question).split()]
+    if words[:1] in (["y"], ["oye"]):
+        words = words[1:]
+    if words[-2:] == ["por", "favor"]:
+        words = words[:-2]
+    key = " ".join(words)
+    if not words:
+        return "greeting" if not normalize(question) else None
+    if IDENTITY.fullmatch(key):
+        return "identity"
+    if HELP.fullmatch(key):
+        return "help"
+    for intent, phrases in SOCIAL_PHRASES.items():
+        if key in phrases:
+            return intent
+
+    possible = set()
+    for intent, phrases in SOCIAL_PHRASES.items():
+        for phrase in phrases:
+            expected = phrase.split()
+            if len(expected) != len(words):
+                continue
+            differences = [(word, target) for word, target in zip(words, expected) if word != target]
+            if len(differences) == 1:
+                word, target = differences[0]
+                if len(target) >= 4 and one_edit(word, target):
+                    possible.add(intent)
+    return possible.pop() if len(possible) == 1 else None
+
+
 def rule(option: Option, required: str, extra: str = "") -> Keyword:
     return Keyword(option, frozenset(required.split()), frozenset(extra.split()))
 
@@ -168,6 +277,7 @@ LICENSE_APPOINTMENT = Option(340, "Agendar una hora")
 LICENSE_SCHEDULE = Option(287, "Ver cuándo abre la agenda")
 LICENSE_OVERVIEW = Option(255, "Sacar o renovar mi licencia")
 PAY_PERMIT = Option(791, "Pagar en línea")
+FIRST_PERMIT = Option(781, "Sacar el primer permiso")
 PERMIT_COST = Option(788, "Consultar el valor")
 PERMIT_RENEWAL = Option(782, "Ver requisitos de renovación")
 SOCIAL_APPLY = Option(251, "Solicitar el Registro Social de Hogares")
@@ -231,17 +341,29 @@ def split_greeting(message: str) -> tuple[str, str]:
     return message, greeting
 
 
-def small_talk(question: str, greeting: str) -> tuple[str, tuple[Option, ...]] | None:
-    key = normalize(question)
-    if key in THANKS:
+def small_talk(question: str, greeting: str, continuing: bool = False) -> tuple[str, tuple[Option, ...]] | None:
+    intent = social_intent(question)
+    if intent == "thanks":
         return choice(THANKS_REPLIES), ()
-    if key in SMALL_TALK:
+    if intent == "wellbeing":
+        if continuing:
+            return "Bien, gracias por preguntar.", ()
+        return f"{greeting}Bien, gracias por preguntar. ¿En qué te puedo ayudar?", HOME
+    if intent == "greeting":
+        if continuing:
+            return "Aquí estoy.", ()
         return f"{greeting or '¡Hola! '}{choice(GREETING_REPLIES)}", HOME
-    if IDENTITY.fullmatch(key):
-        return f"{greeting or '¡Hola! '}{choice(IDENTITY_REPLIES)}", HOME
-    if HELP.fullmatch(key) or not tokens(question):
+    if intent == "identity":
+        if continuing:
+            return "Soy Peñalolín.", ()
+        return greeting + choice(IDENTITY_REPLIES), ()
+    if intent == "creation":
+        return f"{greeting}Soy Peñalolín, el asistente municipal. No tengo una fecha de creación confirmada.", ()
+    if intent == "help" or not tokens(question):
         return f"{greeting}{choice(HELP_REPLIES)}", HOME
     words = tokens(question)
+    if words == {"costo"}:
+        return f"{greeting}¿De qué trámite, servicio o actividad quieres saber el precio?", ()
     if words == {"horario"}:
         return f"{greeting}{choice(HORARIO_REPLIES)}", (POOL_HOURS, CULTURE_HOURS)
     if words == {"ubicacion"}:

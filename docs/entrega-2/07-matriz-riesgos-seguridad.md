@@ -66,18 +66,18 @@ FreeLLMAPI (`localhost:3001`); FastAPI → Chroma (disco); FastAPI → Cloudflar
 |----|--------|------------------|--------|:-:|:-:|:-----:|--------------------------------|--------|:--------:|
 | R-01 | A-05, A-04 | ***Prompt injection*** directa: el ciudadano pide ignorar instrucciones, cambiar de rol o revelar el *prompt* | El texto del usuario se concatena al contexto del LLM | 4 | 4 | **16 Crítico** | Separación `system`/`user`; instrucción explícita de no revelar ni cambiar de rol; sin herramientas ni agencia (el modelo no ejecuta acciones); salida renderizada como texto | Implementado | 8 Medio |
 | R-02 | A-02 | Extracción del *system prompt* o de la configuración interna | Filtración por respuesta del modelo | 3 | 2 | 6 Medio | El *prompt* no contiene secretos; las claves viven en `.env` y nunca se incluyen en el contexto | Implementado | 3 Bajo |
-| R-03 | A-03, A-04 | **Denegación de servicio económica**: automatización que agota la cuota del proveedor | Endpoint público sin autenticación y con costo por token | 4 | 4 | **16 Crítico** | Cuota `30/min` por IP (slowapi) + Turnstile server-side + límite de 1.000 caracteres + `top_k=5` | Parcial (Turnstile sin integrar en SPA) | 9 Medio |
+| R-03 | A-03, A-04 | **Denegación de servicio económica**: automatización que agota la cuota del proveedor | Endpoint público sin autenticación y con costo por token | 4 | 4 | **16 Crítico** | Cuota de 30 por IP cada 30 minutos, Turnstile en React y FastAPI, máximo de 40 peticiones simultáneas y límite de 1.000 caracteres | Implementado. Falta validar el dominio y medir carga | 9 Medio |
 | R-04 | A-02 | Fuga de credenciales del router LLM | Commit accidental, log, exposición del backend | 3 | 5 | **15 Alto** | `.env` en `.gitignore`; `.env.example` sin valores; claves solo en backend; el SPA nunca las recibe | Implementado | 5 Medio |
 | R-05 | A-05 | **Alucinación**: respuesta plausible pero falsa con apariencia oficial | Recuperación sin umbral de similitud; modelo generativo | 4 | 5 | **20 Crítico** | RAG restringido al contexto; *system prompt* prohíbe inventar datos; se muestran fuentes; mensaje de derivación a OIRS | Parcial | 12 Alto |
-| R-06 | A-04 | Elusión de la cuota por IP mediante proxies o cabecera `X-Forwarded-For` falsificada | Identificación del cliente por IP | 3 | 3 | 9 Medio | Cuota por IP; se prevé `ProxyHeadersMiddleware` con proxies de confianza | Pendiente | 9 Medio |
+| R-06 | A-04 | Uso de una IP no confiable para identificar al visitante | Identificación del cliente detrás del proxy | 3 | 3 | 9 Medio | El backend toma la IP enviada por Nginx solo desde el proxy inmediato aprobado. El túnel mantiene privado el origen | Implementado localmente; falta validar el despliegue | 9 Medio |
 | R-07 | A-04 | Indisponibilidad por caída del proveedor LLM (gratuito, sin SLA) | Dependencia de un servicio sin garantías | 4 | 3 | **12 Alto** | Cliente desacoplado; timeout; degradación a mensaje institucional (D-08); `/health` para monitoreo | Implementado (timeout pendiente) | 6 Medio |
 | R-08 | A-01, A-05 | Indexación de contenido obsoleto o no publicado | Criterio *fail-open* de `isActivo`; Excel desactualizado | 3 | 4 | **12 Alto** | Reindexación idempotente; revisión del Excel por el encargado de contenido; metadatos de categoría | Parcial | 8 Medio |
 | R-09 | A-04 | **XSS** por inyección de HTML/JS en la respuesta o en el mensaje del usuario | Render inseguro en el cliente | 2 | 3 | 6 Medio | React escapa por defecto; no se usa `dangerouslySetInnerHTML`; validación de longitud en servidor | Implementado | 3 Bajo |
 | R-10 | A-06 | Exposición de datos personales en logs o trazas | Registro del contenido de la consulta | 2 | 5 | **10 Alto** | No se registra el mensaje; solo la excepción del LLM; sin persistencia de conversaciones (D-06) | Implementado | 4 Bajo |
 | R-11 | A-07 | **Cadena de suministro**: dependencia comprometida (npm, PyPI, modelo de Hugging Face) | Instalación de paquetes de terceros | 3 | 4 | **12 Alto** | Versiones fijadas en `requirements.txt`/`package-lock.json`; revisión de dependencias; despliegue desde artefacto construido | Parcial (sin `pip-audit`/`npm audit` en CI) | 8 Medio |
-| R-12 | A-06 | Interceptación del tráfico (MITM) o ausencia de TLS en staging | HTTP sin cifrado | 3 | 4 | **12 Alto** | HTTPS terminado en Cloudflare/Nginx (previsto); HSTS pendiente | Pendiente (staging) | 6 Medio |
+| R-12 | A-06 | Interceptación del tráfico (MITM) o ausencia de TLS en staging | HTTP sin cifrado | 3 | 4 | **12 Alto** | HTTPS público en Cloudflare y Nginx en loopback detrás del túnel | Plantilla lista. Falta desplegar y validar HTTPS | 6 Medio |
 | R-13 | A-04 | CORS permisivo (`allow_origins=*`) en producción | Configuración por entorno mal ajustada | 3 | 3 | 9 Medio | `CORS_ORIGINS` por entorno; valor por defecto `localhost:5173`; `allow_credentials=True` | Implementado (validar en prod) | 4 Bajo |
-| R-14 | A-04 | Turnstile desactivado silenciosamente por secreto vacío | *Fail-open* de configuración | 3 | 3 | 9 Medio | `TURNSTILE_ENABLED` explícito; se prevé verificación de arranque que falle en producción | Pendiente | 6 Medio |
+| R-14 | A-04 | Turnstile sin secreto configurado | Error de configuración | 3 | 3 | 9 Medio | Turnstile activo por defecto y el chat devuelve 503 sin secreto | Implementado y probado localmente | 6 Medio |
 | R-15 | A-07 | Modelo de embeddings alterado en origen | Descarga desde repositorio público sin verificación de hash | 2 | 3 | 6 Medio | Descarga única durante el despliegue; se prevé fijar revisión y hash del modelo | Pendiente | 4 Bajo |
 | R-16 | A-07 | Acceso no autorizado al VPS o al volumen de Chroma | Credenciales débiles, puertos expuestos | 2 | 4 | 8 Medio | FreeLLMAPI en `localhost`; SSH con clave; firewall (previsto); sin puerto de Chroma expuesto | Parcial | 4 Bajo |
 | R-17 | A-01 | *Scraping* sistemático del contenido institucional | Consultas automatizadas sucesivas | 3 | 3 | 9 Medio | Cuota por IP; captcha; contenido ya es público en el portal municipal | Implementado | 6 Medio |
@@ -157,15 +157,15 @@ visibles, derivación, ausencia de agencia) y requieren **validación humana del
 
 | Riesgo | Acción | Responsable | Plazo | Criterio de cierre |
 |--------|--------|-------------|-------|--------------------|
-| R-03 | Integrar Turnstile invisible en el SPA y activar `TURNSTILE_ENABLED=true` | Frontend | Sprint 3 | CA-12 aprobado en staging |
+| R-03 | Cargar claves reales y probar Turnstile invisible y la cuota | Operación | Despliegue | CA-12 aprobado en staging |
 | R-05 | Umbral de similitud + *disclaimer* visible + enlace a OIRS | Backend / UX | Sprint 3 | CA-05b y CA-04 aprobados |
 | R-05 | Validación del conjunto dorado por el encargado de contenido | Negocio | Sprint 3 | ≥ 80 % de respuestas correctas |
 | R-20 | *Disclaimer* "información referencial, no constituye resolución" | UX | Sprint 3 | Revisión del stakeholder |
-| R-06 | Configurar proxies de confianza y `X-Forwarded-For` en Nginx | Operación | Sprint 3 | Prueba de elusión fallida |
+| R-06 | Instalar Nginx privado y verificar la IP real y el país a través del túnel | Operación | Despliegue | Geobloqueo y límites verificados desde el dominio público |
 | R-07 | Timeout explícito (p. ej. 25 s) y alerta por tasa de contingencia | Backend | Sprint 3 | Alerta configurada |
 | R-11 | `pip-audit` + `npm audit` en el pipeline | DevOps | Sprint 3 | Pipeline bloquea vulnerabilidades altas |
 | R-12 | HTTPS + HSTS en el dominio municipal | Operación | Sprint 3 | Nota A en SSL Labs |
-| R-14 | *Health check* de configuración: fallar el arranque en producción si Turnstile está deshabilitado | Backend | Sprint 3 | Prueba de arranque fallido |
+| R-14 | Comprobar secreto y dominio al instalar Turnstile | Operación | Despliegue | Con el secreto presente, la consulta con token válido funciona |
 | R-15 | Fijar revisión y hash del modelo de embeddings | Backend | Sprint 4 | Verificación en el despliegue |
 | R-16 | Firewall, SSH con clave y principio de mínimo privilegio | Operación | Sprint 3 | Auditoría de puertos |
 | R-08, R-18 | Procedimiento documentado de revisión y publicación del Excel | Negocio | Sprint 4 | Procedimiento firmado |

@@ -50,7 +50,7 @@ requiere una **evaluación con juicio humano** sobre un conjunto dorado de 30 co
 |-------------------|------------------|------------------|
 | Comportamiento temporal | Modelo de embeddings cargado una vez por proceso; `top_k=5`; `temperature=0.2`; cliente HTTP reutilizado | p95 ≤ 5 s (EC-01) |
 | Utilización de recursos | Embeddings en CPU (sin GPU); índice HNSW en disco local | RAM < 1,5 GB por worker |
-| Capacidad | Cuota de 30 req/min por IP; diseño *stateless* escalable horizontalmente | Sostener 10 req/s con 2 workers (por validar) |
+| Capacidad | Cuota de 30 peticiones por IP cada 30 minutos y tope de 40 simultáneas por proceso | Medir carga y validar cuota compartida antes de usar varios procesos |
 
 **Análisis de la ruta crítica:** el 80-90 % de la latencia proviene del proveedor LLM
 (servicio gratuito, sin SLA). Las optimizaciones locales (embedding, búsqueda) aportan

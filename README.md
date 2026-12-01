@@ -14,6 +14,8 @@ cd backend
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
 Copy-Item .env.example .env
+# Solo para desarrollo local sin claves de Turnstile:
+$env:TURNSTILE_ENABLED = "false"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ~~~
 
@@ -42,6 +44,12 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/chat `
 
 La interfaz espera entre 1,5 y 2,5 segundos antes de mostrar una respuesta correcta para que el indicador de búsqueda resulte legible. Las consultas de la base municipal conservan el texto oficial; solo varían los saludos, aclaraciones y mensajes de orientación.
 
+**Demo de exportación**
+
+El botón está oculto por defecto. Para activarlo, agrega `VITE_ENABLE_CHAT_EXPORT=true` en `frontend/.env.local` y reinicia Vite o vuelve a compilar.
+
+Haz un par de consultas y pulsa **Exportar JSON** en el encabezado del chat. El archivo registra la bienvenida y los turnos de la conversación abierta, con el texto, las secciones, las sugerencias, los enlaces, las fuentes municipales, los contactos, los recintos con sus referencias de fotos y las valoraciones guardadas. Una consulta en curso aparece con estado `pending` y una consulta fallida con estado `error`. [Ver conversación de ejemplo](docs/demo-conversacion-penalolin.json).
+
 En producción, sirve `frontend/dist/` tras `npm run build` y reenvía `/api` al backend desde el mismo origen, o establece `VITE_API_URL` durante el build y configura `CORS_ORIGINS` en el backend. No uses `vite` ni `npm run dev` como servidor permanente en producción.
 
 ## Consultas y respaldo municipal
@@ -52,6 +60,7 @@ En producción, sirve `frontend/dist/` tras `npm run build` y reenvía `/api` al
 - Las respuestas muestran enlaces oficiales como acciones clickeables. Se priorizan páginas directas de `tramites.penalolen.cl` y otros subdominios municipales; la renovación de licencia abre [su trámite en línea](https://tramites.penalolen.cl/Tramites/ver/renovacion-online-de-licencia-de-b---c---d---f) y el pago de multas TAG abre [su página de pago](https://tramites.penalolen.cl/Tramites/ver/pagos-on-line-multas-tag-infraccion). Los enlaces externos guardados en una ficha no se ofrecen automáticamente. Cuando no hay una página municipal específica, se ofrece el [portal municipal de trámites](https://tramites.penalolen.cl/) si la consulta busca realizar un trámite en línea.
 - Las URLs que aparecen dentro del texto de una respuesta, como `www.minvu.cl`, también se convierten en enlaces clickeables seguros en la introducción, los párrafos y las listas.
 - El asistente saluda, responde a agradecimientos y propone preguntas cuando el tema es amplio. Por ejemplo, «piscina» pide elegir entre ubicación, horarios y talleres. «Horario piscina» combina el recinto y la intención para abrir la ficha revisada correspondiente. También entiende expresiones como «carnet para manejar» y «permiso del auto». Las sugerencias envían la pregunta canónica del Excel y los saludos y turnos de aclaración se manejan fuera del historial de aprendizaje.
+- El chat retoma el tema de la sesión para consultas breves como «¿Y cuánto cuesta?» o «Ese enlace no abre». El servidor conserva temporalmente el tema y la referencia al enlace (hasta 30 minutos de inactividad dentro del mismo proceso).
 - `app.services.rag.answer(message, session=None)` puede llamarse desde otros adaptadores. Devuelve un campo `answer` de texto y campos estructurados para secciones, fuentes, enlaces, recintos, derivación y valoración. `GET /api/buildings` entrega el catálogo. `PUT /api/chat/{interaction_id}/feedback` permite registrar o corregir una valoración en su sesión. `GET /health` sigue disponible.
 - El catálogo reúne 15 recintos. `place_catalog.py` registra direcciones, ubicaciones verificadas y fotos con fuente. `municipal.py` vincula nombres y dependencias con las fichas. La vista Three.js combina calles y huellas de OpenStreetMap, elevación de Mapzen y modelos arquitectónicos de referencia. Permite girar, acercar, seleccionar un recinto, revisar sus servicios, llevar un trámite al chat y abrir indicaciones externas mediante la dirección publicada. [Portal de recintos y trámites](https://tramites.penalolen.cl/Tramites/buscar) · [Directorio municipal](https://www.penalolen.cl/directorio-telefonico/) · [OpenStreetMap](https://www.openstreetmap.org/copyright).
 - La derivación aplica reglas explícitas por tema y dependencia. Muestra los datos disponibles de la unidad o, cuando faltan, el canal central de la OIRS. [Atención vecinal](https://participa.penalolen.cl/p/4-informacion-y-atencion-vecinal) · [Preguntas frecuentes municipales](https://tramites.penalolen.cl/Preguntas/ver) · [Directorio del portal](https://tramites.penalolen.cl/Telefonos).
@@ -87,9 +96,11 @@ Copia `backend/.env.example` a `backend/.env` para ajustar estas opciones.
 | `FREELLMAPI_MODEL` | Nombre del modelo que acepta el router FreeLLMAPI. El valor inicial es `auto`. Para reducir consumo, reemplázalo en `backend/.env` por el identificador de un modelo más económico disponible en tu router y reinicia Uvicorn. No es necesario cambiar código. |
 | `AI_SUMMARY_ENABLED=true` | Activa una frase introductoria seleccionada por el modelo entre extractos oficiales. Está apagado por defecto; mantenerlo así evita llamadas adicionales para redactar presentaciones. Si se activa, configura `FREELLMAPI_BASE_URL`, `FREELLMAPI_API_KEY` y `FREELLMAPI_MODEL`. |
 | `TURNSTILE_ENABLED=true` | Activa Cloudflare Turnstile en modo invisible. Configura `TURNSTILE_SECRET_KEY` en el backend y `VITE_TURNSTILE_SITE_KEY` en el frontend con sus credenciales. |
-| `RATE_LIMIT` | Límite de peticiones por IP, con valor inicial de 30 por minuto. Configura además el proxy y el origen CORS de tu despliegue. |
+| `TURNSTILE_HOSTNAME` | Nombre de host público que debe devolver Siteverify. |
+| `RATE_LIMIT` | Cuota `30/30 minutes` por IP y ruta protegida, en memoria por proceso. |
 | `GEO_BLOCKING_ENABLED=true` | Restringe el servicio a los países de `ALLOWED_COUNTRIES` (por defecto `CL`). |
-| `GEOIP_HEADER` / `GEOIP_TRUST_HEADER` | Cabecera del proxy que informa el país. En Cloudflare es `CF-IPCountry`. Desactiva la confianza en la cabecera si el backend no está detrás de un proxy controlado. |
+| `TRUSTED_PROXY_IPS` | IP de cada proxy inmediato autorizado. Vacío por defecto. |
+| `GEOIP_HEADER` / `GEOIP_TRUST_HEADER` | Nombre de cabecera del país (`CF-IPCountry` en Cloudflare) y habilitación de lectura desde un proxy autorizado. |
 | `GEOIP_DB_PATH` | Ruta a una base local `GeoLite2-Country.mmdb` para resolver el país sin depender de cabeceras. |
 | `LOAD_SHEDDING_ENABLED` / `MAX_INFLIGHT_REQUESTS` | Rechaza con 503 y `Retry-After` cuando hay demasiadas consultas simultáneas. `0` corta toda la API para mantenimiento. |
 
@@ -105,11 +116,24 @@ FREELLMAPI_MODEL=nombre-del-modelo-elegido
 
 El razonamiento local no consume llamadas externas. Cuando está habilitado y tiene credenciales, el router solo se consulta si la búsqueda local no encuentra una ficha respaldada. `AI_SUMMARY_ENABLED` permanece `false` por defecto, para no generar una llamada separada de presentación. El nombre concreto del modelo económico depende de los modelos disponibles en la instancia de FreeLLMAPI.
 
+## Canales de mensajería en reserva
+
+La aplicación web es el canal habilitado. WhatsApp y Telegram se conservan en el repositorio para que el equipo pueda retomarlos.
+
+| Canal | Qué está listo | Cómo retomarlo |
+| --- | --- | --- |
+| WhatsApp | El webhook piloto verifica la firma de Meta, acepta mensajes de texto de números autorizados y evita duplicados recientes dentro del proceso. | Mantén `WHATSAPP_ENABLED=false` en el uso normal. Para probarlo, usa un número de prueba de Meta, configura el backend y habilita el webhook HTTPS en el proxy. |
+| Telegram | La capa común ya admite el canal y separa su cuota y contexto por usuario. | Implementar el adaptador de Telegram y probar con un bot de desarrollo. Todavía no hay un proceso que reciba mensajes de Telegram. |
+
+La [capa común](backend/app/services/channels.py) llama al mismo motor municipal que la web y aplica el límite de 1.000 caracteres y 30 consultas cada 30 minutos por cuenta y canal. El tope de 40 solicitudes simultáneas se comparte cuando los canales se ejecutan en el mismo proceso. Al habilitar el piloto, el modo predeterminado envía un enlace al chat web para mantener el geobloqueo y Turnstile. [Guía para desarrollar y probar ambos canales](docs/canales.md).
+
 ## Perímetro y protección
 
-- **Rate limit.** SlowAPI aplica `RATE_LIMIT` por IP y devuelve 429 con `Retry-After`. La prueba de integración verifica que la petición 31 sea rechazada.
-- **Captcha invisible.** El frontend renderiza Turnstile con `size: "invisible"` y ejecuta el desafío antes de cada envío. El backend valida el token contra Cloudflare. Si no configuras las claves, el captcha queda desactivado y el modo local sigue funcionando.
-- **Bloqueo geográfico.** El middleware `GeoBlockMiddleware` deja pasar direcciones privadas y locales, acepta la cabecera del proxy cuando está configurada y, si no puede resolver el país, permite la petición para no dejar el servicio inaccesible. Para un bloqueo estricto usa `GEOIP_DB_PATH` con una base MaxMind actualizada.
+Consulta la [guía de despliegue y claves](docs/perimetro.md) para activar el perímetro público con Cloudflare Tunnel y Nginx.
+
+- **Rate limit.** Tienes 30 peticiones cada 30 minutos por IP en el chat y una cuota aparte para valoraciones. La petición 31 devuelve 429 y `Retry-After` indica lo que resta de la ventana.
+- **Captcha invisible.** El backend valida cada envío del chat por defecto. Configura la clave pública en `frontend/.env.local` y el secreto en `backend/.env`. La falta de secreto o una falla de Siteverify devuelve 503.
+- **Bloqueo geográfico.** La API permite Chile y rechaza conexiones públicas de otros países o sin país verificable. Usa una cabecera de un proxy configurado o una base MaxMind. Loopback directo queda disponible en desarrollo y `/health` sigue accesible localmente. La regla WAF extiende el bloqueo al sitio completo.
 - **Load shedding.** `LoadSheddingMiddleware` cuenta las peticiones `/api/*` en vuelo y responde 503 con `Retry-After` al superar `MAX_INFLIGHT_REQUESTS`. `/health` siempre queda disponible.
 - **CORS y secretos.** Mantén `CORS_ORIGINS` con los dominios reales, no publiques `backend/.env` y rota las claves de Turnstile y del proveedor de IA si se filtran.
 
@@ -136,10 +160,10 @@ Para reutilizar Edge instalado en Windows, ejecuta `$env:PLAYWRIGHT_CHANNEL='mse
 | El mapa queda en blanco o muestra un aviso de WebGL | El navegador no pudo crear el contexto 3D. Actualiza el navegador, habilita aceleración por hardware o prueba en Edge/Chrome. |
 | `npm run dev` no responde en 5173 | Revisa si el puerto está ocupado con `Get-NetTCPConnection -LocalPort 5173`. Vite elegirá otro puerto si está libre; lee la URL que imprime la terminal. |
 | El chat devuelve error de conexión | Confirma que Uvicorn está en `127.0.0.1:8000` y que `GET /health` responde. Si cambiaste el puerto, ajusta el proxy de `frontend/vite.config.ts`. |
-| 429 en el chat | Se superó `RATE_LIMIT`. Espera un minuto o ajusta el valor en `backend/.env`. |
-| 503 en el chat | Load shedding activo por saturación o `MAX_INFLIGHT_REQUESTS` demasiado bajo. Espera `Retry-After` o sube el límite. |
+| 429 en el chat | Se superó `RATE_LIMIT`. El encabezado `Retry-After` indica cuántos segundos esperar. |
+| 503 en el chat | Revisa si el mensaje indica saturación, falta del secreto de Turnstile o indisponibilidad de Siteverify. |
 | 403 con «solo para conexiones desde Chile» | Geobloqueo activo. Desactiva `GEO_BLOCKING_ENABLED` en local o configura bien `GEOIP_HEADER`/`GEOIP_DB_PATH`. |
-| El captcha no aparece | Con `VITE_TURNSTILE_SITE_KEY` configurado el widget es invisible; si falla, revisa la consola y las claves de Cloudflare. Sin claves, el captcha está desactivado. |
+| El captcha no aparece | El widget invisible se carga si se define `VITE_TURNSTILE_SITE_KEY`. Recompila o reinicia Vite después de configurarlo. |
 | Los tests de Playwright no encuentran el navegador | Ejecuta `npx playwright install chromium` dentro de `frontend/`. |
 | `npm ci` falla por lockfile desactualizado | Ejecuta `npm install` una vez, confirma que `package-lock.json` incluye `three` y vuelve a `npm ci`. |
 

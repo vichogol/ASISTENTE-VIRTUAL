@@ -40,7 +40,7 @@ export function MapViewport({ buildings, selected, onSelect }: {
 
   useEffect(() => { engine.current?.refresh(); }, [buildings, selected?.id]);
 
-  return <div className="map-viewport" ref={viewport} aria-label="Visor 3D de Peñalolén">
+  return <div className={fallback ? 'map-viewport map-viewport-unavailable' : 'map-viewport'} ref={viewport} aria-label="Visor 3D de Peñalolén">
     <div className="map-labels" ref={overlay} aria-hidden="true">
       {buildings.filter(({ latitude, longitude }) => latitude != null && longitude != null).map((building) => (
         <button key={building.id} type="button" className="geo-marker" data-lat={building.latitude}
@@ -52,7 +52,7 @@ export function MapViewport({ buildings, selected, onSelect }: {
     </div>
     {fallback ? <div className="map-fallback">
       <Icon name="map" size={30}/>
-      <p>La vista 3D no está disponible en este navegador. Puedes consultar los recintos y cómo llegar en la lista.</p>
+      <p>La vista 3D no está disponible. Aún puedes elegir un recinto y consultar su ficha y cómo llegar.</p>
     </div> : <div className="map-controls" aria-label="Controles del mapa">
       <button className="icon-button" aria-label="Girar a la izquierda" onClick={() => engine.current?.orbit(-Math.PI / 9)}><Icon name="left" size={18}/></button>
       <button className="icon-button" aria-label="Girar a la derecha" onClick={() => engine.current?.orbit(Math.PI / 9)}><Icon name="right" size={18}/></button>

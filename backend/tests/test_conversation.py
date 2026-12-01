@@ -6,13 +6,21 @@ import pytest
 from app.services import rag
 
 
-@pytest.mark.parametrize("message", ["Hola", "¡Buenas tardes!", "Hola, ¿cómo estás?", "Hola asistente", "Buenas, ¿qué tal?", "Hola, buenas tardes"])
+@pytest.mark.parametrize("message", ["Hola", "¡Buenas tardes!", "Hola asistente", "Hola, buenas tardes"])
 def test_greetings_are_a_conversation_not_a_referral(message):
-    result = asyncio.run(rag.answer(message, session="vecina"))
+    result = asyncio.run(rag.answer(message))
     assert result["intro"].startswith("¡Hola!") and "Peñalolín" in result["intro"]
     assert result["suggestions"] and not result["sources"]
     assert not result["referral"] and not result["buildings"]
     assert result["interaction_id"] is None
+
+
+@pytest.mark.parametrize("message", ["Hola, ¿cómo estás?", "Buenas, ¿qué tal?", "Como estas?"])
+def test_asking_how_the_assistant_is_gets_a_direct_reply(message):
+    result = asyncio.run(rag.answer(message))
+    assert "Bien, gracias por preguntar" in result["intro"]
+    assert "Peñalolín" not in result["intro"]
+    assert not result["referral"]
 
 
 @pytest.mark.parametrize("message", ["¿Qué puedes hacer?", "Necesito ayuda", "Hola, ¿qué trámites hay?"])
@@ -79,11 +87,18 @@ def test_bare_intents_ask_for_the_procedure_or_place(message, detail):
     assert result["suggestions"] and not result["referral"]
 
 
-@pytest.mark.parametrize("message", ["¿Quién eres?", "¿Cómo te llamas?", "Hola, ¿quién me responde?"])
-def test_assistant_identity_offers_help_without_referral(message):
+@pytest.mark.parametrize("message", [
+    "¿Quién eres?", "¿Cómo te llamas?", "Hola, ¿quién me responde?", "Como te llamass",
+    "Cómo se lllama", "Puedes decirme tu nombre",
+])
+def test_assistant_identity_does_not_search_the_municipal_index(message, monkeypatch):
+    def unexpected_lookup():
+        pytest.fail("Una pregunta de identidad no debe consultar la base municipal")
+
+    monkeypatch.setattr(rag, "available_index", unexpected_lookup)
     result = asyncio.run(rag.answer(message))
     assert "Soy Peñalolín" in result["intro"]
-    assert result["suggestions"] and not result["referral"] and not result["sources"]
+    assert not result["referral"] and not result["sources"]
 
 
 @pytest.mark.parametrize(("message", "source_id"), [
@@ -121,15 +136,39 @@ def test_contact_intent_does_not_hijack_a_topic_faq():
 
 
 @pytest.mark.parametrize(("message", "source_id"), [
-    ("La muni tiene redes sociales?", 19),
-    ("¿Dónde encuentro las redes sociales de la muni?", 19),
-    ("Tienen instagram?", 19),
+    ("¿Cuáles son las redes sociales oficiales de la Corporación Municipal de Deportes de Peñalolén?", 19),
     ("Qué ayudas sociales entrega la muni?", 359),
     ("Hay talleres para adultos mayores?", 345),
 ])
 def test_general_paraphrases_connect_with_a_specific_faq(message, source_id):
     result = asyncio.run(rag.answer(message))
     assert result["sources"][0]["id"] == source_id
+    assert not result["referral"]
+
+
+@pytest.mark.parametrize("message", [
+    "La muni tiene redes sociales?", "La muni tiene redes'",
+    "¿Dónde encuentro las redes sociales de la muni?", "Tienen instagram?",
+])
+def test_municipal_social_accounts_are_distinct_from_sports(message):
+    result = asyncio.run(rag.answer(message))
+    assert result["actions"][0]["url"] == "https://www.instagram.com/penalolen/"
+    assert not result["sources"]
+
+
+def test_incomplete_contact_and_unscoped_price_ask_for_context():
+    for message, expected in [
+        ("A que telefono puedo llamar si", "¿Para qué trámite o situación necesitas el teléfono?"),
+        ("Precio?", "¿De qué trámite, servicio o actividad quieres saber el precio?"),
+    ]:
+        result = asyncio.run(rag.answer(message))
+        assert result["intro"] == expected
+        assert not result["sources"] and not result["suggestions"]
+
+
+def test_football_courts_point_to_the_municipal_sports_directory():
+    result = asyncio.run(rag.answer("Donde hay canchas de futbol?"))
+    assert result["actions"][0]["url"] == "https://deportespenalolen.cl/valores-arriendo-de-recintos/"
     assert not result["referral"]
 
 

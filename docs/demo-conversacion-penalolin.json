@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "assistant": "Peñalolín",
+  "exported_at": "2026-12-01T00:02:26.576Z",
+  "welcome": {
+    "title": "¡Hola! Soy Peñalolín. ¿En qué te puedo ayudar?",
+    "text": "Escribe tu pregunta o elige uno de los temas de abajo para empezar.",
+    "suggestions": [
+      {
+        "label": "Licencia de conducir",
+        "question": "¿Cómo puedo obtener o renovar mi licencia de conducir?"
+      },
+      {
+        "label": "Permiso de circulación",
+        "question": "¿Cómo pago el permiso de circulación en línea?"
+      },
+      {
+        "label": "Reciclaje y compostaje",
+        "question": "¿Cuáles son los canales de comunicación para preguntas sobre reciclaje en Peñalolén?"
+      },
+      {
+        "label": "Registro Social de Hogares",
+        "question": "¿Cómo puedo obtener el Registro Social de Hogares (RSH)?"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "question": "Hola",
+      "status": "answered",
+      "response": {
+        "answer": "¡Hola! Soy Peñalolín. Cuéntame qué buscas y lo reviso en las fichas de Peñalolén.",
+        "intro": "¡Hola! Soy Peñalolín. Cuéntame qué buscas y lo reviso en las fichas de Peñalolén.",
+        "sources": [],
+        "sections": [],
+        "actions": [],
+        "suggestions": [
+          {
+            "label": "Sacar o renovar mi licencia",
+            "question": "¿Cómo puedo obtener o renovar mi licencia de conducir?"
+          },
+          {
+            "label": "Pagar en línea",
+            "question": "¿Cómo puedo pagar mi permisos de circulacion por internet?"
+          },
+          {
+            "label": "Solicitar el Registro Social de Hogares",
+            "question": "¿Cómo puedo obtener el Registro Social de Hogares (RSH)?"
+          }
+        ],
+        "referral": null,
+        "buildings": [],
+        "match": null
+      }
+    },
+    {
+      "question": "piscina",
+      "status": "answered",
+      "response": {
+        "answer": "Te puedo orientar sobre la Piscina Municipal. ¿Qué necesitas saber?",
+        "intro": "Te puedo orientar sobre la Piscina Municipal. ¿Qué necesitas saber?",
+        "sources": [],
+        "sections": [],
+        "actions": [],
+        "suggestions": [
+          {
+            "label": "Ver horarios de la piscina",
+            "question": "¿Cuáles son los horarios de atención de la Piscina Temperada de Peñalolén?"
+          },
+          {
+            "label": "Ver dónde queda la piscina",
+            "question": "¿Dónde queda la Piscina Temperada Municipal de Peñalolén?"
+          },
+          {
+            "label": "Consultar los talleres",
+            "question": "¿Dónde puedo ver los cursos y talleres que se imparten en la Piscina Temperada de Peñalolén?"
+          }
+        ],
+        "referral": null,
+        "buildings": [],
+        "match": null
+      }
+    },
+    {
+      "question": "¿Cuál es el horario de la Piscina Temperada Municipal de Peñalolén?",
+      "status": "answered",
+      "response": {
+        "answer": "La Piscina Temperada tiene un horario de atención de lunes a viernes (7:00-21:00) y sábado (08:00-20:00). Horario continuado.",
+        "intro": "La Piscina Temperada tiene un horario de atención de lunes a viernes (7:00-21:00) y sábado (08:00-20:00). Horario continuado.",
+        "sources": [
+          {
+            "id": 4,
+            "pregunta": "¿Cuáles son los horarios de atención de la Piscina Temperada de Peñalolén?",
+            "direccion": "Corporación Deportes",
+            "categoria": "consultas",
+            "hoja": "Revisdas",
+            "revision": "f47e9bd1124753f006e8a6974f18464bdead2534c1c082460beabf6fc8995e23"
+          }
+        ],
+        "sections": [],
+        "actions": [],
+        "suggestions": [],
+        "referral": null,
+        "buildings": [
+          {
+            "id": "piscina",
+            "name": "Piscina Municipal",
+            "short_name": "Piscina Municipal",
+            "address": "Ricardo Grellet de los Reyes 2101, Peñalolén",
+            "latitude": -33.47812,
+            "longitude": -70.54212,
+            "style": "pool",
+            "services": [
+              "Cursos y talleres de piscina"
+            ],
+            "source_url": "https://www.penalolen.cl/edificios-municipales/",
+            "map_source": "https://www.openstreetmap.org/way/678461082",
+            "photo_url": "/recintos/piscina.jpg",
+            "photo_source": "https://deportespenalolen.cl/blog/2020/11/26/piscina-temperada-reabre-sus-puertas-la-primera-semana-de-diciembre/",
+            "photo_caption": "Interior de la Piscina Temperada Municipal",
+            "service": "¿Cuáles son los horarios de atención de la Piscina Temperada de Peñalolén?"
+          }
+        ],
+        "match": {
+          "method": "equivalente",
+          "score": 1
+        }
+      },
+      "feedback": {
+        "helpful": null
+      }
+    },
+    {
+      "question": "¿Cómo puedo obtener o renovar mi licencia de conducir?",
+      "status": "answered",
+      "response": {
+        "answer": "Te comparto la información publicada por la Municipalidad.\n\nPara obtener por primera vez o renovar su licencia de conducir, debe agendar una hora a través del sitio web oficial del Municipio de Peñalolén: www.penalolen.cl. Diríjase al banner “Servicios Destacados” y seleccione la opción “Hora de licencia de conducir”. Tenga en cuenta que la agenda se actualiza con nuevas horas disponibles el día 15 de cada mes a partir de las 10:30 hrs. Le recomendamos ingresar puntualmente, ya que los cupos son limitados y se agotan rápidamente.",
+        "intro": "Te comparto la información publicada por la Municipalidad.",
+        "sources": [
+          {
+            "id": 255,
+            "pregunta": "¿Cómo puedo obtener o renovar mi licencia de conducir?",
+            "direccion": "Secretaría Municipal",
+            "categoria": "trámites",
+            "hoja": "Revisdas",
+            "revision": "2459f6dc5f54c80dfb8d489cf7bde58cc6819972d24fd0383e5eb30827d65200"
+          }
+        ],
+        "sections": [
+          {
+            "title": "Información del trámite",
+            "lines": [
+              "Para obtener por primera vez o renovar su licencia de conducir, debe agendar una hora a través del sitio web oficial del Municipio de Peñalolén: www.penalolen.cl. Diríjase al banner “Servicios Destacados” y seleccione la opción “Hora de licencia de conducir”. Tenga en cuenta que la agenda se actualiza con nuevas horas disponibles el día 15 de cada mes a partir de las 10:30 hrs. Le recomendamos ingresar puntualmente, ya que los cupos son limitados y se agotan rápidamente."
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "label": "Renovar licencia de conducir en línea",
+            "url": "https://tramites.penalolen.cl/Tramites/ver/renovacion-online-de-licencia-de-b---c---d---f"
+          },
+          {
+            "label": "Buscar en el portal municipal de trámites",
+            "url": "https://tramites.penalolen.cl/"
+          }
+        ],
+        "suggestions": [],
+        "referral": null,
+        "buildings": [
+          {
+            "id": "cav",
+            "name": "Centro de Atención al Vecino",
+            "short_name": "CAV",
+            "address": "Av. Grecia 8735, Peñalolén",
+            "latitude": -33.47678,
+            "longitude": -70.54261,
+            "style": "civic",
+            "services": [
+              "Licencia de conducir",
+              "Permiso de circulación",
+              "Obras municipales"
+            ],
+            "source_url": "https://www.penalolen.cl/edificios-municipales/",
+            "map_source": "https://www.openstreetmap.org/way/622839473",
+            "photo_url": "/recintos/cav.jpg",
+            "photo_source": "https://gubbinsarquitectos.cl/galeria-cav",
+            "photo_caption": "Fachada del Centro de Atención al Vecino",
+            "service": "¿Cómo puedo obtener o renovar mi licencia de conducir?"
+          }
+        ],
+        "match": {
+          "method": "exacta",
+          "score": 1
+        }
+      },
+      "feedback": {
+        "helpful": null
+      }
+    },
+    {
+      "question": "Necesito ayuda con un problema de ruidos molestos de mi vecino",
+      "status": "answered",
+      "response": {
+        "answer": "Busqué en las fichas de Peñalolén y no encontré una respuesta suficientemente precisa. Si precisas el trámite o servicio, vuelvo a buscar; también puedes usar el canal municipal de abajo.\n\nContacta a Oficina de Información, Reclamos y Sugerencias (OIRS). Av. Grecia 8735, Peñalolén. +56 2 2486 8000. https://participa.penalolen.cl/p/4-informacion-y-atencion-vecinal",
+        "intro": "Busqué en las fichas de Peñalolén y no encontré una respuesta suficientemente precisa. Si precisas el trámite o servicio, vuelvo a buscar; también puedes usar el canal municipal de abajo.",
+        "sources": [],
+        "sections": [],
+        "actions": [
+          {
+            "label": "Ver portal de trámites",
+            "url": "https://tramites.penalolen.cl/"
+          }
+        ],
+        "suggestions": [],
+        "referral": {
+          "unit": "Oficina de Información, Reclamos y Sugerencias (OIRS)",
+          "address": "Av. Grecia 8735, Peñalolén",
+          "phone": "+56 2 2486 8000",
+          "email": "oirsdigital@penalolen.cl",
+          "url": "https://participa.penalolen.cl/p/4-informacion-y-atencion-vecinal",
+          "source_url": "https://tramites.penalolen.cl/Preguntas/ver",
+          "building": "consistorial",
+          "central": null
+        },
+        "buildings": [
+          {
+            "id": "consistorial",
+            "name": "Edificio Municipal Consistorial",
+            "short_name": "Consistorial",
+            "address": "Av. Grecia 8735, Peñalolén",
+            "latitude": -33.47686,
+            "longitude": -70.54172,
+            "style": "civic",
+            "services": [
+              "Orientación municipal y OIRS",
+              "Secretaría Municipal"
+            ],
+            "source_url": "https://www.penalolen.cl/edificios-municipales/",
+            "map_source": "https://www.openstreetmap.org/way/622839469",
+            "photo_url": "/recintos/consistorial.png",
+            "photo_source": null,
+            "photo_caption": "Fachada del Edificio Municipal Consistorial",
+            "service": null
+          }
+        ],
+        "match": null
+      },
+      "feedback": {
+        "helpful": null
+      }
+    }
+  ]
+}

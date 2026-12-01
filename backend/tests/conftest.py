@@ -9,7 +9,8 @@ import os
 os.environ.setdefault("TURNSTILE_ENABLED", "false")
 os.environ.setdefault("TURNSTILE_SECRET_KEY", "")
 os.environ.setdefault("FREELLMAPI_API_KEY", "test-key")
-os.environ.setdefault("RATE_LIMIT", "30/minute")
+os.environ.setdefault("RATE_LIMIT", "30/30 minutes")
+os.environ["GEO_BLOCKING_ENABLED"] = "false"
 os.environ["LEARNING_ENABLED"] = "false"
 os.environ["SEMANTIC_SEARCH"] = "false"
 os.environ["AI_SUMMARY_ENABLED"] = "false"

@@ -8,11 +8,13 @@ export type Building = {
   longitude: number | null;
   style: string;
   services: string[];
+  service_questions?: Suggestion[];
   source_url: string;
   map_source: string | null;
   photo_url?: string | null;
   photo_source?: string | null;
   photo_caption?: string | null;
+  photo_kind?: 'photo' | 'illustration' | 'logo';
   service?: string | null;
 };
 
@@ -52,8 +54,8 @@ const base = import.meta.env?.VITE_API_URL ?? '';
 export class RequestError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
-    super('HTTP ' + status);
+  constructor(status: number, detail?: string) {
+    super(detail || 'HTTP ' + status);
     this.status = status;
   }
 }
@@ -64,7 +66,10 @@ export async function sendQuestion(message: string, sessionId: string, token?: s
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, session_id: sessionId, turnstile_token: token }),
   });
-  if (!response.ok) throw new RequestError(response.status);
+  if (!response.ok) {
+    const failure = await response.json().catch(() => null);
+    throw new RequestError(response.status, typeof failure?.detail === 'string' ? failure.detail : undefined);
+  }
   const data: Partial<ChatResponse> = await response.json();
   if (typeof data.answer !== 'string') throw new Error('Respuesta inválida');
   return { ...data, answer: data.answer, sections: data.sections ?? [], sources: data.sources ?? [],

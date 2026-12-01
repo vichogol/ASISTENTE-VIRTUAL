@@ -254,7 +254,7 @@ puede agotar la cuota del proveedor y dejar sin servicio a la ciudadanía (R-07)
 
 **Decisión.** Dos controles independientes:
 
-1. `slowapi` con `30/minute` por IP (`get_remote_address`), configurable por entorno.
+1. `slowapi` con `30/30 minutes` por IP y ruta protegida, configurable por entorno.
 2. Cloudflare Turnstile verificado *server-side* contra `siteverify`, con `remoteip`.
 
 **Justificación.** El captcha detiene automatización masiva; la cuota detiene abuso
@@ -265,10 +265,9 @@ por IP es eludible con proxies.
 - (+) Reduce el riesgo de denegación de servicio económica.
 - (−) La cuota es **en memoria del proceso**: con N réplicas el límite efectivo se
   multiplica (R-06). Requiere Redis al escalar.
-- (−) `get_remote_address` requiere que el proxy propague la IP real (`X-Forwarded-For`
-  confiable); mal configurado, todos los ciudadanos comparten una sola cuota.
-- (−) Turnstile en el frontend aún no está integrado: el control está operativo pero
-  inactivo en el flujo real (deuda del Sprint 3).
+- La API obtiene la IP real y el país desde un proxy inmediato aprobado. La plantilla Nginx escribe las cabeceras y queda en loopback detrás del túnel.
+- Turnstile usa un widget invisible en el frontend. La API devuelve 503 si falta el secreto y 400 ante un token inválido.
+- Geobloqueo para Chile y límite de 40 peticiones simultáneas por proceso completan el perímetro de la API. [Guía de despliegue](../perimetro.md).
 
 **Evidencia.** `tests/test_chat_api.py::test_rate_limit_bloquea_peticion_31`,
 `tests/test_turnstile.py` (3 casos).
@@ -302,7 +301,7 @@ anteriores.
 ### D-11 — Configuración tipada por entorno
 
 **Decisión.** `pydantic-settings` con `Settings` y `.env`, con valores por defecto
-seguros: `turnstile_enabled = False`, `freellmapi_api_key = ""`, CORS restringido a
+seguros: Turnstile, geobloqueo y control de saturación activos, `freellmapi_api_key = ""`, CORS restringido a
 `localhost:5173`.
 
 **Justificación.** Evita secretos en el repositorio, permite el mismo artefacto en
@@ -358,7 +357,7 @@ un *store* añadiría dependencias sin resolver ningún problema real (YAGNI).
 
 | ID | Deuda | Riesgo si no se paga | Sprint objetivo |
 |----|-------|----------------------|-----------------|
-| DT-01 | Turnstile no integrado en el SPA | Control anti-bot inactivo en producción | 3 |
+| DT-01 | Cargar claves y validar el widget Turnstile en el dominio de despliegue | No se puede aceptar el flujo público hasta probarlo | Despliegue |
 | DT-02 | Sin umbral de similitud en la recuperación | Respuestas con contexto irrelevante | 3 |
 | DT-03 | Cuota en memoria, no distribuida | Límite inefectivo al escalar | 3 |
 | DT-04 | Sin *warm-up* del modelo de embeddings | Primera consulta lenta (varios segundos) | 3 |

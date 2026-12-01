@@ -42,7 +42,7 @@ sequenceDiagram
     SPA->>SPA: agrega mensaje del usuario al estado
     SPA->>API: POST /api/chat {message}
     API->>API: valida ChatRequest (1..1000 caracteres)
-    API->>RL: consume cuota por IP (30/minuto)
+    API->>RL: consume cuota por IP (30 cada 30 minutos)
     RL-->>API: cuota disponible
     API->>TS: verify_turnstile(token, client_ip)
     TS-->>API: true
@@ -150,7 +150,7 @@ sequenceDiagram
 
 ## DS-04 — Bloqueo por límite de tasa
 
-**Disparador:** la misma IP supera `30` solicitudes por minuto (configurable con
+**Disparador:** la misma IP supera `30` solicitudes en 30 minutos (configurable con
 `RATE_LIMIT`).
 
 ```mermaid
@@ -161,11 +161,11 @@ sequenceDiagram
     participant RL as RateLimiter
     participant H as ExceptionHandler
 
-    A->>API: POST /api/chat (solicitud N.º 31 en el minuto)
+    A->>API: POST /api/chat (solicitud N.º 31 en la ventana)
     API->>RL: consume cuota por IP
     RL--xAPI: RateLimitExceeded
     API->>H: handler registrado en main.py
-    H-->>A: 429 {"detail": "Demasiadas solicitudes. Intenta en un momento."}
+    H-->>A: 429 con Retry-After hasta el fin de la ventana
     Note over RL: Almacenamiento en memoria del proceso.<br/>No distribuido: requiere Redis si se escala a N réplicas (R-06).
 ```
 
@@ -173,14 +173,12 @@ sequenceDiagram
 
 ## DS-05 — Verificación Turnstile
 
-**Disparador:** `TURNSTILE_ENABLED=true` (producción) y el cliente envía
-`turnstile_token`. Si el secreto no está configurado, la verificación se omite
-(*fail-open* controlado por configuración, no por omisión).
+**Disparador:** `TURNSTILE_ENABLED=true`. El chat exige un token y responde 503 si falta el secreto o Siteverify no está disponible.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SPA as SPA React<br/>(pendiente: widget invisible)
+    participant SPA as SPA React con widget invisible
     participant API as FastAPI
     participant TS as core/turnstile.py
     participant CF as Cloudflare<br/>siteverify
@@ -188,24 +186,25 @@ sequenceDiagram
     SPA->>SPA: obtiene token del widget invisible
     SPA->>API: POST /api/chat {message, turnstile_token}
     API->>API: valida ChatRequest
-    API->>TS: verify_turnstile(token, ip)
-    alt sin turnstile_secret_key
-        TS-->>API: true (verificación deshabilitada)
-    else con secreto
+    alt sin secreto o Siteverify indisponible
+        API-->>SPA: 503 (verificación no disponible)
+    else con secreto y token
+        API->>TS: verify_turnstile(token, ip)
         TS->>CF: POST /turnstile/v0/siteverify (secret, response, remoteip)
-        CF-->>TS: {success}
+        CF-->>TS: {success, hostname}
         TS-->>API: success
-    end
-    alt success == false
-        API-->>SPA: 400 {"detail": "Captcha inválido"}
-    else success == true
-        API->>API: continúa flujo DS-01
-        API-->>SPA: 200 {answer, sources}
+        alt token inválido o dominio distinto al configurado
+            API-->>SPA: 400 (Captcha inválido)
+        else token válido
+            API->>API: continúa flujo DS-01
+            API-->>SPA: 200 {answer, sources}
+        end
+    else sin token
+        API-->>SPA: 400 (Captcha inválido)
     end
 ```
 
-**Estado:** backend implementado y probado; la integración del widget en el SPA es
-deuda del Sprint 3 (CA-11, CA-12).
+**Estado:** widget y verificación implementados. Quedan las claves reales y la prueba en el dominio público. [Guía del perímetro](../perimetro.md).
 
 ---
 

@@ -1,9 +1,20 @@
 
 # Estado de Peñalolín, asistente municipal de Peñalolén
 
-Actualizado el 26 de noviembre de 2026.
+Actualizado el 30 de noviembre de 2026.
+
+## Perímetro y puesta en marcha
+
+- Geobloqueo activo para la API. Permite Chile y bloquea conexiones públicas de país desconocido. Las cabeceras de visitante y país solo se aceptan desde un proxy configurado.
+- Cuota de 30 peticiones por IP cada 30 minutos, con contadores separados para chat y valoraciones, por proceso. El límite simultáneo de la API está activo con 40 peticiones por proceso.
+- Turnstile invisible implementado en ambos lados y exigido por defecto en el chat. Pendiente cargar las claves reales, recompilar el frontend y validar el dominio. El chat responde 503 hasta que se configure el secreto.
+- Plantilla Nginx de origen privado disponible. Pendiente instalar el proxy y publicar el túnel, HTTPS y la regla WAF. Falta validar el acceso desde Chile y desde fuera al dominio real, medir carga y compartir cuota si se despliega más de un proceso.
+- [Guía de despliegue, variables y comprobaciones](docs/perimetro.md).
 
 ## Entrega web
+
+- Mapa móvil a pantalla completa con selector, ficha, indicaciones y alternativa sin WebGL. Verificado en Chrome con pantalla táctil emulada. Queda probar Safari en iPhone y Android en equipos físicos.
+- La exportación de conversación a JSON queda disponible mediante `VITE_ENABLE_CHAT_EXPORT=true`. El botón viene oculto.
 
 - Interfaz adaptable con el lema municipal, avatar original inspirado en montaña y sol, y animación que sigue la preferencia de movimiento reducido. El chat incluye accesos rápidos, fuentes, acciones, derivación y valoración.
 - Fondo y encabezado institucional `#252D6B` con texto blanco y acentos `#FF8500` y `#0450C0`. Las tarjetas y las fichas del mapa comparten la misma fotografía y su crédito.
@@ -14,7 +25,12 @@ Actualizado el 26 de noviembre de 2026.
 - La recuperación combina lógica local contextual con una expansión opcional mediante FreeLLMAPI. El modelo solo propone sinónimos y nombres probables para buscar; la respuesta se toma de una ficha oficial revisada. El nombre del modelo se configura con `FREELLMAPI_MODEL` (por defecto `auto`), así se puede cambiar por uno de menor consumo sin modificar el código. La capa local funciona si no hay clave o proveedor disponible; los resúmenes de IA están apagados por defecto.
 - Recuperación con el Excel oficial y opción de añadir Chroma. La base se consulta en modo lectura. El servicio ofrece derivación en caso de incertidumbre, ausencia de evidencia o consultas sobre expedientes particulares.
 - Historial auditable en SQLite, con feedback por sesión, umbrales y control de vigencia por versión de ficha. El sistema ajusta la recuperación de fichas municipales existentes.
-- La lógica en `backend/app/services/` queda disponible para futuros canales. El alcance de esta entrega es la aplicación web y su API.
+## Canales reservados para desarrollo
+
+- **WhatsApp:** el webhook piloto se conserva desactivado (`WHATSAPP_ENABLED=false`). La ruta del proxy queda comentada en la plantilla. Se verificaron el desafío, la firma y la deduplicación con eventos simulados. Queda conectar el número de prueba de Meta y validar el flujo real. Antes de usar un número municipal se requiere una cola persistente y deduplicación que sobreviva a reinicios.
+- **Telegram:** conserva la capa común de mensajería. Queda implementar el adaptador que recibe y responde mensajes y probarlo con un bot de desarrollo.
+- **Común a ambos:** mismo motor y fichas municipales que la web, sesión por cuenta y canal, cuota por cuenta y tope de concurrencia compartido dentro del proceso. La derivación a la web mantiene geobloqueo y Turnstile. Las respuestas directas del piloto requieren habilitación explícita.
+- [Guía para desarrolladores y pasos de reactivación](docs/canales.md).
 
 ## Archivos por componente
 
@@ -27,7 +43,7 @@ Actualizado el 26 de noviembre de 2026.
 | Interfaz, fotos y visor | `frontend/src/MapViewport.tsx`, `mapScene.ts`, `mapBuildings.ts`, `mapLandscape.ts` y `frontend/public/recintos/` |
 | Pruebas | `backend/tests/` y `frontend/tests/` |
 
-La puesta en producción requiere configurar el origen HTTPS y, si se activan, el captcha y el proveedor de IA. Para cambiar de modelo, define `FREELLMAPI_MODEL` en `backend/.env` con un nombre aceptado por el router y reinicia el backend. El repositorio conserva `auto` como valor por defecto; el modelo objetivo de menor consumo aún debe elegirse en el proveedor. Mantén los contactos y recintos alineados con los enlaces oficiales guardados en el catálogo. Los enlaces de una ficha provienen del Excel, salvo las rutas directas explícitas del portal municipal. La derivación usa el directorio oficial para indicar dónde confirmar información que cambia con el tiempo.
+Para cambiar de modelo, define `FREELLMAPI_MODEL` en `backend/.env` con un nombre aceptado por el router y reinicia el backend. El modelo objetivo de menor consumo aún debe elegirse en el proveedor. Mantén los contactos y recintos alineados con los enlaces oficiales guardados en el catálogo. La derivación usa el directorio oficial para indicar dónde confirmar información que cambia con el tiempo.
 
 ## Fotografías y cartografía
 

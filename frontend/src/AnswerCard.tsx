@@ -29,11 +29,11 @@ export function PlacePreview({ building, onOpen }: { building: Building; onOpen:
   </article>;
 }
 
-export function AnswerCard({ data, session, onMap, onQuestion, busy }: {
+export function AnswerCard({ data, session, onMap, onQuestion, busy, helpful, onFeedback }: {
   data: ChatResponse; session: string; onMap: (building: Building) => void;
   onQuestion: (question: string) => void; busy: boolean;
+  helpful?: boolean; onFeedback: (helpful: boolean) => void;
 }) {
-  const [rating, setRating] = useState<boolean>();
   const [pending, setPending] = useState(false);
   const [feedbackError, setFeedbackError] = useState(false);
 
@@ -43,7 +43,7 @@ export function AnswerCard({ data, session, onMap, onQuestion, busy }: {
     setPending(true);
     try {
       await saveFeedback(data.interaction_id, session, helpful);
-      setRating(helpful);
+      onFeedback(helpful);
     } catch {
       setFeedbackError(true);
     } finally {
@@ -88,9 +88,9 @@ export function AnswerCard({ data, session, onMap, onQuestion, busy }: {
     </details>}
     {data.interaction_id && <div className="feedback">
       <span>¿Te sirvió esta respuesta?</span>
-      <button disabled={pending} aria-pressed={rating === true} onClick={() => void rate(true)}>Sí</button>
-      <button disabled={pending} aria-pressed={rating === false} onClick={() => void rate(false)}>No</button>
-      <small role="status">{feedbackError ? 'No se guardó. Puedes reintentar.' : rating !== undefined ? 'Gracias por tu valoración.' : ''}</small>
+      <button disabled={pending} aria-pressed={helpful === true} onClick={() => void rate(true)}>Sí</button>
+      <button disabled={pending} aria-pressed={helpful === false} onClick={() => void rate(false)}>No</button>
+      <small role="status">{feedbackError ? 'No se guardó. Puedes reintentar.' : helpful !== undefined ? 'Gracias por tu valoración.' : ''}</small>
     </div>}
   </article>;
 }

@@ -1,11 +1,16 @@
 
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const pool = {
   id: 'piscina', name: 'Piscina Municipal', short_name: 'Piscina Municipal',
   address: 'Ricardo Grellet de los Reyes 2101, Peñalolén',
   latitude: -33.47812, longitude: -70.54212, style: 'pool',
   services: ['Cursos y talleres de piscina'],
+  service_questions: [{
+    label: 'Cursos y talleres de piscina',
+    question: '¿Dónde puedo ver los cursos y talleres que se imparten en la Piscina Temperada de Peñalolén?',
+  }],
   source_url: 'https://tramites.penalolen.cl/Tramites/buscar',
   map_source: 'https://www.openstreetmap.org/way/678461082',
   service: '¿Dónde queda la Piscina Temperada Municipal de Peñalolén?',
@@ -67,7 +72,9 @@ test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ pag
   await open.click();
   await map.getByRole('button', { name: 'Cursos y talleres de piscina' }).click();
   await expect(map).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Tu consulta municipal' })).toHaveValue(/cursos y talleres de piscina/);
+  const question = page.getByRole('textbox', { name: 'Tu consulta municipal' });
+  await expect(question).toHaveValue(pool.service_questions[0].question);
+  await expect(question).toBeFocused();
 });
 
 test('convierte las URLs del texto municipal en enlaces clickeables', async ({ page }) => {
@@ -80,9 +87,61 @@ test('convierte las URLs del texto municipal en enlaces clickeables', async ({ p
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Tu consulta municipal' }).fill('¿Dónde postulo?');
   await page.getByRole('button', { name: 'Enviar consulta' }).click();
-  await expect(page.getByRole('link', { name: 'www.minvu.cl' })).toHaveAttribute('href', 'https://www.minvu.cl/');
-  await expect(page.getByRole('link', { name: 'https://www.minvu.cl/programas' }))
+  await expect(page.getByRole('link', { name: 'www.minvu.cl', exact: true })).toHaveAttribute('href', 'https://www.minvu.cl/');
+  await expect(page.getByRole('link', { name: 'https://www.minvu.cl/programas', exact: true }))
     .toHaveAttribute('href', 'https://www.minvu.cl/programas');
+});
+
+test('exporta el historial visible como JSON y conserva contenido adicional', async ({ page }) => {
+  test.skip(process.env.VITE_ENABLE_CHAT_EXPORT !== 'true', 'Requiere habilitar la exportación en el servidor de pruebas.');
+  const contact = {
+    unit: 'OIRS municipal', address: townHall.address, phone: null, email: null,
+    url: townHall.source_url, source_url: townHall.source_url, building: townHall.id,
+  };
+  const response = {
+    answer: 'Orientación sobre la piscina.',
+    intro: 'Aquí puedes ver cómo llegar.',
+    sections: [{ title: 'Pasos', lines: ['1. Consulta los horarios.'] }],
+    sources: [{ id: 3, hoja: 'Revisdas' }],
+    actions: [{ label: 'Ver directorio', url: pool.source_url }],
+    suggestions: [{ label: 'Ver horarios', question: '¿Cuál es el horario?' }],
+    referral: { ...contact, central: contact },
+    buildings: [{ ...pool, photo_url: '/recintos/piscina.jpg', photo_caption: 'Piscina Municipal' }],
+    attachments: [{ kind: 'pdf', label: 'Guía de ejemplo' }],
+  };
+  await page.route('**/api/chat', (route) => route.request().postDataJSON().message === '¿Cuál es el horario?'
+    ? route.fulfill({ status: 503 })
+    : route.fulfill({ json: { ...response, interaction_id: 'demo' } }));
+  await page.route('**/api/chat/demo/feedback', (route) => route.fulfill({ status: 204 }));
+
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Tu consulta municipal' });
+  await input.fill('¿Dónde está la piscina?');
+  await input.press('Enter');
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(page.getByText('Gracias por tu valoración.')).toBeVisible();
+  await page.getByRole('button', { name: 'Ver horarios' }).click();
+  await expect(page.getByText(/No pude conectarme/)).toBeVisible();
+  await input.fill('Borrador sin enviar');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar conversación en JSON' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^penalolin-.*\.json$/);
+  const contents = await readFile(await download.path(), 'utf8');
+  expect(JSON.parse(contents)).toEqual({
+    schema_version: 1,
+    assistant: 'Peñalolín',
+    exported_at: expect.any(String),
+    welcome: { title: expect.stringContaining('Peñalolín'), text: expect.any(String), suggestions: expect.any(Array) },
+    turns: [
+      { question: '¿Dónde está la piscina?', status: 'answered', response, feedback: { helpful: false } },
+      {
+        question: '¿Cuál es el horario?', status: 'error',
+        error: { message: expect.stringContaining('No pude conectarme'), contact: { label: '+56 2 2486 8000', url: 'tel:+56224868000' } },
+      },
+    ],
+  });
 });
 
 test('acceso móvil, movimiento reducido, error temporal y derivación', async ({ page }) => {
@@ -102,6 +161,9 @@ test('acceso móvil, movimiento reducido, error temporal y derivación', async (
   });
 
   await page.goto('/');
+  if (process.env.VITE_ENABLE_CHAT_EXPORT !== 'true') {
+    await expect(page.getByRole('button', { name: 'Exportar conversación en JSON' })).toHaveCount(0);
+  }
   await expect(page.locator('.avatar-orbit .message-avatar')).toHaveCSS('animation-name', 'none');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.getByRole('button', { name: 'Licencia de conducir' }).click();
@@ -111,6 +173,58 @@ test('acceso móvil, movimiento reducido, error temporal y derivación', async (
   await expect(page.getByRole('link', { name: 'oirsdigital@penalolen.cl' })).toHaveAttribute('href', 'mailto:oirsdigital@penalolen.cl');
   await expect(page.getByRole('button', { name: 'Enviar consulta' })).toBeDisabled();
   expect(attempts).toBe(2);
+});
+
+test.describe('mapa en pantallas táctiles', () => {
+  test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+
+  test('permite explorar, abrir una ficha y volver al chat', async ({ page }) => {
+    await page.route('**/api/buildings', (route) => route.fulfill({ json: [townHall, pool] }));
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByRole('button', { name: 'Mapa 3D', exact: true }).tap();
+    const map = page.getByRole('dialog');
+    const picker = map.getByRole('combobox', { name: 'Elegir recinto' });
+    const close = map.getByRole('button', { name: 'Cerrar mapa' });
+    await expect(picker).toBeInViewport();
+    await expect(map.locator('canvas')).toBeVisible();
+    await map.getByRole('button', { name: 'Acercar' }).tap();
+    await picker.selectOption('piscina');
+    await expect(map.locator('.geo-marker[data-selected=true]')).toBeVisible();
+
+    await page.setViewportSize({ width: 812, height: 375 });
+    await expect(picker).toBeInViewport();
+    await map.getByRole('button', { name: 'Ver ficha' }).tap();
+    const heading = map.getByRole('heading', { name: pool.name });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    await expect(close).toBeInViewport();
+    await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /Ricardo%20Grellet/);
+    await map.getByRole('button', { name: 'Cursos y talleres de piscina' }).tap();
+    await expect(map).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Tu consulta municipal' })).toHaveValue(pool.service_questions[0].question);
+  });
+
+  test('deja consultar las fichas sin WebGL', async ({ page }) => {
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+        value: function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+          return type.startsWith('webgl') ? null : Reflect.apply(getContext, this, [type, ...args]);
+        },
+      });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/api/buildings', (route) => route.fulfill({ json: [pool] }));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Mapa 3D', exact: true }).tap();
+    const map = page.getByRole('dialog');
+    await expect(map.getByText(/La vista 3D no está disponible/)).toBeVisible();
+    await map.getByRole('combobox', { name: 'Elegir recinto' }).selectOption('piscina');
+    await map.getByRole('button', { name: 'Ver ficha' }).tap();
+    await expect(map.getByRole('link', { name: 'Cómo llegar' })).toBeVisible();
+  });
 });
 
 test('el navegador consulta la API real y envía feedback', async ({ page }) => {

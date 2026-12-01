@@ -15,7 +15,7 @@ flowchart TB
     end
 
     subgraph EDGE["Capa de borde — Cloudflare (planificado)"]
-        CFWAF["TLS · WAF · Turnstile<br/><i>widget invisible (pendiente)</i>"]
+        CFWAF["TLS · WAF · Turnstile<br/>Regla de país pendiente de desplegar"]
     end
 
     subgraph BACKEND["Capa de aplicación — FastAPI (Uvicorn, Python 3.13)"]
@@ -25,7 +25,7 @@ flowchart TB
             RHEALTH["HealthRouter<br/>GET /health"]
         end
         subgraph CORE["core/ — Preocupaciones transversales"]
-            RATEL["RateLimiter<br/>slowapi · 30/min por IP"]
+            RATEL["RateLimiter<br/>slowapi · 30 por IP cada 30 min"]
             TURN["TurnstileVerifier<br/>siteverify"]
             CONF["Settings<br/>pydantic-settings"]
         end
@@ -167,8 +167,7 @@ flowchart TB
 
 **Notas de despliegue**
 
-- El frontend se publica como artefacto estático (`frontend/dist`), servido por Nginx;
-  no requiere proceso Node en producción.
+- Nginx sirve el frontend compilado (`frontend/dist`) en loopback vía Cloudflare Tunnel. Node se usa para compilar. [Plantilla y guía](../perimetro.md).
 - FreeLLMAPI queda en `localhost`, sin exposición pública; solo el backend lo consume.
 - Chroma vive en un volumen persistente; el índice se regenera con el job de ingesta,
   por lo que no requiere respaldo transaccional (el Excel es la fuente de verdad).

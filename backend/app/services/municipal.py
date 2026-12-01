@@ -81,9 +81,9 @@ PLACE_TERMS = (
     ("caf", ("centro de atencion a la familia", "caf", "calle 17 a 931")),
     ("yunus", ("yunus",)),
     ("adulto-mayor", ("centro adulto mayor", "centro de adulto mayor", "centro del adulto mayor")),
+    ("kintun", ("kintun",)),
     ("bodega", ("bodega municipal",)),
     ("mediacion", ("centro de mediacion", "mediacion vecinal", "ictinos 1626")),
-    ("kintun", ("kintun",)),
     ("registro-civil", ("registro civil",)),
 )
 
@@ -128,7 +128,7 @@ def related_places(message: str, faq: FAQ | None, route: Route | None) -> list[d
     if route and route.building and route.building not in found:
         found.append(route.building)
     return [
-        {**asdict(PLACES[key]), "service": faq.question if faq else None} for key in found
+        {**PLACES[key].public(), "service": faq.question if faq else None} for key in found
     ]
 
 

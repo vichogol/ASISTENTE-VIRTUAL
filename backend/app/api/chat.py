@@ -1,5 +1,7 @@
 
+from typing import Literal
 from uuid import UUID
+import httpx
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -10,6 +12,7 @@ from app.config import settings
 from app.core.rate_limit import limiter
 from app.core.turnstile import verify_turnstile
 from app.services import learning
+from app.services.channels import MAX_MESSAGE_LENGTH
 from app.services.place_catalog import PLACES
 from app.services.rag import answer
 
@@ -17,7 +20,7 @@ router = APIRouter()
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=1000)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
     session_id: str | None = Field(default=None, min_length=1, max_length=100)
     turnstile_token: str | None = Field(default=None, max_length=2048)
 
@@ -55,6 +58,11 @@ class Referral(Contact):
     central: Contact | None = None
 
 
+class Suggestion(BaseModel):
+    label: str
+    question: str
+
+
 class Building(BaseModel):
     id: str
     name: str
@@ -64,22 +72,19 @@ class Building(BaseModel):
     longitude: float | None
     style: str
     services: list[str]
+    service_questions: list[Suggestion] = Field(default_factory=list)
     source_url: str
     map_source: str | None
     photo_url: str | None = None
     photo_source: str | None = None
     photo_caption: str | None = None
+    photo_kind: Literal["photo", "illustration", "logo"] = "photo"
     service: str | None = None
 
 
 class Similarity(BaseModel):
     method: str
     score: float
-
-
-class Suggestion(BaseModel):
-    label: str
-    question: str
 
 
 class ChatResponse(BaseModel):
@@ -104,9 +109,15 @@ class FeedbackRequest(BaseModel):
 @limiter.limit(settings.rate_limit)
 async def chat(request: Request, req: ChatRequest):
     if settings.turnstile_enabled:
-        if not req.turnstile_token or not await verify_turnstile(
-            req.turnstile_token, request.client.host if request.client else None
-        ):
+        if not settings.turnstile_secret_key.strip():
+            raise HTTPException(status_code=503, detail="La verificación del chat está pendiente de configuración.")
+        try:
+            verified = req.turnstile_token and await verify_turnstile(
+                req.turnstile_token, request.client.host if request.client else None
+            )
+        except (httpx.HTTPError, ValueError) as error:
+            raise HTTPException(status_code=503, detail="La verificación está temporalmente fuera de servicio.") from error
+        if not verified:
             raise HTTPException(status_code=400, detail="Captcha inválido")
     msg = " ".join(req.message.split())
     if not msg:
@@ -118,7 +129,7 @@ async def chat(request: Request, req: ChatRequest):
 
 @router.get("/buildings", response_model=list[Building])
 async def buildings():
-    return list(PLACES.values())
+    return [building.public() for building in PLACES.values()]
 
 
 @router.put("/chat/{interaction_id}/feedback", status_code=204)

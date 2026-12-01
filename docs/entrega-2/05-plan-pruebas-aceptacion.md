@@ -57,7 +57,7 @@ las dependencias de IA son costosas y no deterministas.
 
 - **Partición de equivalencia:** longitud del mensaje (0 / 1..1000 / >1000);
   `isActivo` (activo / inactivo / nulo / no numérico).
-- **Valores límite:** 1 y 1000 caracteres; 30.ª y 31.ª solicitud por minuto.
+- **Valores límite:** 1 y 1000 caracteres; 30.ª y 31.ª solicitud en la ventana de 30 minutos.
 - **Tabla de decisión:** `turnstile_enabled` × `turnstile_token` × `secreto` (8 combinaciones,
   se prueban las 4 representativas).
 - **Transición de estados:** `idle → loading → success | error` en el SPA.
@@ -139,10 +139,10 @@ Las consultas del conjunto dorado son ficticias y de dominio público.
 | CA-06 | RF-01 | Mensaje vacío o solo espacios | — | El botón queda deshabilitado; el servidor responde 422 | Alta | Borde | Auto |
 | CA-07 | RF-01 | Mensaje de 1.001 caracteres | — | 422 sin invocar al LLM | Alta | Borde | Auto |
 | CA-08 | RF-06 | 31.ª solicitud en un minuto desde una IP | Cuota activa | 429 con mensaje "Demasiadas solicitudes" | Crítica | Seguridad | Auto |
-| CA-09 | RF-06 | Recuperación tras la ventana de cuota | Esperar 60 s | La solicitud vuelve a responder 200 | Media | Seguridad | Manual |
-| CA-10 | RF-06 | Captcha habilitado sin token | `TURNSTILE_ENABLED=true` | 400 "Captcha inválido" | Alta | Seguridad | Auto |
+| CA-09 | RF-06 | Recuperación tras la ventana de cuota | Esperar los segundos de `Retry-After` | La solicitud vuelve a responder 200 | Media | Seguridad | Manual |
+| CA-10 | RF-06 | Captcha habilitado sin token o sin secreto | `TURNSTILE_ENABLED=true` | 400 sin token cuando hay secreto; 503 sin secreto | Alta | Seguridad | Auto |
 | CA-11 | RF-06 | Token de captcha inválido | `TURNSTILE_ENABLED=true` | 400 "Captcha inválido" | Alta | Seguridad | Auto |
-| CA-12 | RF-06 | Captcha invisible no intrusivo | Turnstile integrado en SPA | El ciudadano consulta sin interacción adicional | Alta | Seguridad/UX | Pendiente (DT-01) |
+| CA-12 | RF-06 | Captcha invisible no intrusivo | Widget, dominio y claves configurados | El ciudadano consulta sin interacción adicional | Alta | Seguridad/UX | Pendiente en despliegue |
 | CA-13 | RNF-03 | Proveedor LLM caído | Router detenido | 200 con mensaje de contingencia y OIRS; sin 5xx | Crítica | Fiabilidad | Auto |
 | CA-14 | RF-04 | Health check | Proceso vivo | 200 `{"status":"ok"}` | Alta | Operación | Auto |
 | CA-15 | RF-05 | Reindexación desde Excel | Excel vigente | Índice con 191 documentos; `isActivo=0` excluido | Crítica | Datos | Auto + Manual |
@@ -205,7 +205,7 @@ Característica: Consulta ciudadana resuelta
 | RF-03 | CA-05, CA-05b | Parcial (umbral pendiente) |
 | RF-04 | CA-14 | Completa |
 | RF-05 | CA-15 | Completa |
-| RF-06 | CA-08, CA-09, CA-10, CA-11, CA-12, CA-17, CA-20 | Parcial (frontend Turnstile pendiente) |
+| RF-06 | CA-08, CA-09, CA-10, CA-11, CA-12, CA-17, CA-20 | Implementado. Falta aceptación en el dominio público |
 | RNF-01 | CA-16, CA-21 | Pendiente medición |
 | RNF-03 | CA-13 | Completa |
 | RNF-06 | CA-18, CA-19, CA-22 | Pendiente |
@@ -247,7 +247,7 @@ corrección → **prueba de regresión** → cierre con evidencia adjunta.
 | Aceptación | 23 | 8 | 8 | Resto planificado para Sprint 3 (CA-01 y CA-12 parcialmente cubiertos) |
 | No funcional | 4 | 0 | 0 | Carga, accesibilidad y usabilidad pendientes |
 
-**Bloqueos para cerrar la aceptación:** integración de Turnstile en el SPA (DT-01),
+**Bloqueos para cerrar la aceptación:** validación de Turnstile y del perímetro con el dominio público (DT-01),
 umbral de similitud (DT-02), despliegue en staging con dominio y HTTPS.
 
 **Riesgos del plan**

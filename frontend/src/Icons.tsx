@@ -12,6 +12,7 @@ const paths = {
   leaf: <><path d="M5 19c5-7 8-9 12-11M7 16C2 7 14 6 20 4c0 8-2 15-13 12Z"/></>,
   home: <path d="m3 11 9-7 9 7m-2-1v10H5V10m5 10v-6h4v6"/>,
   send: <path d="m3 11 18-7-7 17-3-7-8-3Zm8 3 5-5"/>,
+  download: <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>,
   phone: <path d="M7 3H4c-2 0 0 8 4 12s12 6 12 4v-3l-4-2-2 2a12 12 0 0 1-6-6l2-2-2-5Z"/>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   plus: <path d="M6 12h12m-6-6v12"/>,

@@ -41,7 +41,7 @@ No requiere autenticación y no persiste conversaciones.
 | RF-03 | Si no existe información suficiente, el sistema lo declara y deriva a OIRS / portal de trámites | Implementado (vía *system prompt*) |
 | RF-04 | El sistema expone un endpoint de salud para monitoreo | Implementado |
 | RF-05 | El equipo municipal puede reindexar la base de conocimiento desde el Excel de origen | Implementado (`scripts/ingest.py`) |
-| RF-06 | El sistema se protege contra abuso: límite de tasa por IP y verificación Turnstile | Implementado en backend; Turnstile en frontend **pendiente** |
+| RF-06 | El sistema se protege contra abuso y saturación | Cuota, Turnstile, geobloqueo y límite simultáneo implementados. Validación en el dominio público pendiente. [Guía de despliegue](../perimetro.md). |
 
 ### 2.2 Requerimientos no funcionales priorizados
 
@@ -62,7 +62,7 @@ No requiere autenticación y no persiste conversaciones.
 Navegador (React + Vite + TS)
         │  HTTPS / JSON
         ▼
-Cloudflare (TLS, WAF, Turnstile)  ──(planificado)──
+Cloudflare (TLS, WAF, Turnstile)  ──(plantilla disponible; despliegue pendiente)──
         │
         ▼
 FastAPI (Uvicorn, Python 3.13)

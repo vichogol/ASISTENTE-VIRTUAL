@@ -30,8 +30,12 @@
 .chat-panel, .map-card, .help-card { background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 6px 18px #26325608; }
 .chat-panel { overflow: hidden; }
 .chat-heading { min-height: 82px; display: flex; align-items: center; gap: 13px; padding: 16px 23px; border-bottom: 1px solid #e9edf5; }
-.chat-logo { width: 45px; height: 45px; }
+.chat-logo { width: 45px; height: 45px; flex: none; }
 .chat-heading h2 { font-size: 1.13rem; letter-spacing: -.025em; }
+.export-button { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  flex: none; min-height: 44px; padding: 6px 9px; border: 1px solid #cfd9ea; border-radius: 10px;
+  color: var(--blue); background: white; font-size: .8rem; font-weight: 650; }
+.export-button:hover { background: #eef3fc; }
 .availability { display: flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--muted); margin-top: 3px; }
 .availability span { background: #168664; width: 7px; height: 7px; border-radius: 50%; }
 .chat-history { display: flex; flex-direction: column; gap: 20px; padding: 26px 23px 24px; min-height: 318px; max-height: min(640px, 65vh); overflow: auto; overscroll-behavior: contain; }
@@ -85,6 +89,8 @@
 .map-art { height: 187px; position: relative; border-bottom: 1px solid #dfe7f7; }
 .building-photo { position: relative; margin: 0; min-width: 0; min-height: 105px; overflow: hidden; background: #eef0f9; }
 .building-photo img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
+.building-illustration img { width: min(72px, 55%); height: 60%; margin: auto; object-fit: contain; }
+.building-logo img { width: 94%; height: 78%; margin: auto; object-fit: contain; }
 .building-photo figcaption { position: absolute; bottom: 7px; right: 7px; font-size: .70rem; }
 .building-photo figcaption a { display: inline-flex; align-items: center; gap: 4px; background: #151e46; color: white; border-radius: 5px; text-decoration: none; padding: 4px 6px; }
 .building-photo figcaption a:hover { text-decoration: underline; }
@@ -145,10 +151,13 @@
 
 .map-dialog { width: min(1030px, calc(100% - 32px)); max-height: 92dvh; max-width: none; padding: 0; border: 1px solid var(--line); border-radius: 21px; background: white; color: var(--navy); box-shadow: 0 20px 85px #17274a50; }
 .map-dialog::backdrop { background: #202745a6; }
+body:has(.map-dialog[open]) { overflow: hidden; }
+.map-dialog { overscroll-behavior: contain; }
 .map-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; padding: 20px 23px; border-bottom: 1px solid var(--line); }
 .map-heading h2 { font-size: clamp(1.35rem, 5vw, 1.7rem); letter-spacing: -.035em; }
 .map-heading p { color: var(--muted); font-size: .9rem; margin-top: 4px; }
 .map-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(215px, 1fr); gap: 17px; padding: 17px; }
+.map-mobile-picker { display: none; }
 .map-viewport { border-radius: 14px; background: #dbe4e6; position: relative; overflow: hidden; height: clamp(370px, 48dvh, 580px); }
 .map-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .map-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -158,6 +167,9 @@
 .geo-marker[hidden], .street-label[hidden] { display: none; }
 .street-label { padding: 2px 5px; border-radius: 4px; background: #f8f1dc; color: #34403a; font-size: .70rem; line-height: 1.1; font-weight: 700; }
 .map-fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 20px; color: #303b50; }
+.map-viewport-unavailable { height: auto; }
+.map-viewport-unavailable :is(canvas, .map-labels) { display: none; }
+.map-viewport-unavailable .map-fallback { position: static; }
 .map-loading { position: fixed; z-index: 3; right: 18px; bottom: 18px; padding: 12px 20px; background: white; border-radius: 10px; }
 .map-controls { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
 .icon-button { min-width: 38px; min-height: 38px; display: grid; place-items: center; border-radius: 8px; border: 1px solid #dbe4ef; color: var(--navy); background: white; padding: 0; }
@@ -169,7 +181,7 @@
 .map-places button[aria-pressed=true] { color: white; background: var(--blue); }
 .map-detail { padding: 12px; border-radius: 13px; background: #f3f6fc; }
 .map-detail > .building-photo { height: 157px; border-radius: 8px; margin-bottom: 10px; }
-.map-detail h3 { font-size: 1.08rem; }
+.map-detail h3 { font-size: 1.08rem; margin-bottom: 8px; }
 .map-detail p { margin-top: 5px; font-size: .85rem; color: #475574; }
 .map-detail h4 { font-size: .88rem; margin-top: 12px; }
 .map-detail ul { padding-left: 18px; margin: 5px 0 10px; font-size: .83rem; line-height: 1.48; }
@@ -183,7 +195,7 @@
   .topics { padding-left: 0; }
   .chat-history, .chat-heading, .composer { padding-inline: 17px; }
 }
-@media (max-width: 730px) {
+@media (max-width: 730px), (pointer: coarse) and (max-height: 540px) {
   .container { width: calc(100% - 26px); }
   .masthead { min-height: 69px; flex-wrap: wrap; padding-block: 10px; gap: 8px 12px; }
   .masthead nav { order: 3; width: 100%; }
@@ -197,10 +209,21 @@
   .workspace { grid-template-columns: 1fr; margin-top: 13px; }
   .chat-history { min-height: 285px; max-height: min(560px, 69vh); }
   .map-art { height: 156px; }
-  .map-viewport { height: 335px; }
-  .map-layout { grid-template-columns: 1fr; }
-  .map-heading { padding: 13px; }
-  .map-layout { padding: 10px; }
+  .map-dialog { inset: 0; margin: 0; width: 100%; max-height: none; height: 100dvh; border: 0; border-radius: 0; }
+  .map-heading { position: sticky; top: 0; z-index: 2; background: white; align-items: center;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); }
+  .map-heading p { display: none; }
+  .map-layout { grid-template-columns: minmax(0, 1fr); padding: 10px max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .map-viewport:not(.map-viewport-unavailable) { height: clamp(150px, 42dvh, 360px); }
+  .map-mobile-picker { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .map-mobile-picker select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--navy);
+    border: 1px solid var(--line); background: white; border-radius: 8px; padding: 6px 8px; }
+  .map-places { display: none; }
+  .map-dialog .icon-button, .map-dialog .text-button, .map-detail .source-link { min-height: 44px; }
+  .map-dialog .icon-button { min-width: 44px; }
+  .map-controls { z-index: 1; }
+  .map-detail h3 { scroll-margin-top: calc(80px + env(safe-area-inset-top)); }
 }
 @media (max-width: 400px) {
   .chat-history, .chat-heading, .composer { padding-inline: 12px; }

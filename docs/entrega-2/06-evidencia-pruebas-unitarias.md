@@ -5,6 +5,8 @@
 **Commit evaluado:** `ecd5f8b`
 **Responsable:** equipo de desarrollo
 
+La evidencia de Sprint 2 a continuación se conserva como registro histórico. El 30 de noviembre de 2026, la suite vigente informó **111 pruebas aprobadas**. La configuración actual exige Turnstile en el chat, devuelve 503 sin secreto, aplica una cuota de 30 peticiones cada 30 minutos y prueba geobloqueo, confianza del proxy y saturación. [Estado vigente](../../ESTADO_PROYECTO.md) · [Guía de despliegue](../perimetro.md).
+
 ---
 
 ## 1. Resumen ejecutivo

@@ -3,13 +3,15 @@
 from app.config import Settings
 
 
-def test_valores_por_defecto():
+def test_valores_por_defecto(monkeypatch):
+    for name in ("TURNSTILE_ENABLED", "GEO_BLOCKING_ENABLED", "RATE_LIMIT", "LOAD_SHEDDING_ENABLED"):
+        monkeypatch.delenv(name, raising=False)
     s = Settings(_env_file=None)
     assert s.top_k == 5
     assert s.freellmapi_model == "auto"
     assert s.embedding_model == "paraphrase-multilingual-MiniLM-L12-v2"
-    assert s.turnstile_enabled is False
-    assert s.rate_limit == "30/minute"
+    assert s.turnstile_enabled and s.geo_blocking_enabled and s.load_shedding_enabled
+    assert s.rate_limit == "30/30 minutes"
 
 
 def test_cors_origins_multiple():

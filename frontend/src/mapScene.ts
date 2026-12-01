@@ -16,7 +16,8 @@ export type MapNavigation = {
 
 export function createScene(viewport: HTMLElement, overlay: HTMLElement, onUnavailable: () => void): MapNavigation {
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio || 1));
+  const touchDevice = window.matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(touchDevice ? 1.25 : 1.65, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.domElement.setAttribute('aria-hidden', 'true');
@@ -38,7 +39,8 @@ export function createScene(viewport: HTMLElement, overlay: HTMLElement, onUnava
   const sunlight = new T.DirectionalLight('#fff1d7', 2.2);
   const offset = new T.Vector3(-145, 210, -100);
   sunlight.castShadow = true;
-  sunlight.shadow.mapSize.set(1024, 1024);
+  const shadowSize = touchDevice ? 512 : 1024;
+  sunlight.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sunlight.shadow.camera, { left: -115, right: 115, top: 115, bottom: -115, near: 5, far: 420 });
   sunlight.shadow.camera.updateProjectionMatrix();
   sunlight.shadow.bias = -.0006;
@@ -90,7 +92,13 @@ export function createScene(viewport: HTMLElement, overlay: HTMLElement, onUnava
   const stopFlight = () => { flight = null; };
   controls.addEventListener('start', stopFlight);
   controls.addEventListener('change', refresh);
-  renderer.domElement.addEventListener('webglcontextlost', onUnavailable);
+  const stopRendering = () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    controls.dispose();
+    onUnavailable();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', stopRendering);
 
   function fly(target: T.Vector3, eye: T.Vector3) {
     if (reduceMotion.matches) {
@@ -203,7 +211,7 @@ export function createScene(viewport: HTMLElement, overlay: HTMLElement, onUnava
       cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
-      renderer.domElement.removeEventListener('webglcontextlost', onUnavailable);
+      renderer.domElement.removeEventListener('webglcontextlost', stopRendering);
       renderer.domElement.remove();
       labels.forEach(({ element }) => element.remove());
       const materials = new Set<T.Material>();

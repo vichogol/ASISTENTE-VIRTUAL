@@ -1,10 +1,11 @@
 
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
-import { getBuildings, RequestError, sendQuestion, type Building, type ChatResponse } from './api.ts';
+import { getBuildings, RequestError, sendQuestion, type Building } from './api.ts';
 import { AnswerCard } from './AnswerCard.tsx';
 import { Avatar, Icon, type IconName } from './Icons.tsx';
 import { BuildingPhoto } from './BuildingPhoto.tsx';
 import { Turnstile } from './Turnstile.tsx';
+import { downloadConversation, OIRS_PHONE, WELCOME, type Turn } from './conversationExport.ts';
 import './App.css';
 
 const MapDialog = lazy(() => import('./MapDialog.tsx').then(({ MapDialog }) => ({ default: MapDialog })));
@@ -16,13 +17,13 @@ const FEATURED = {
 };
 const PORTAL = 'https://tramites.penalolen.cl/';
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+const EXPORT_ENABLED = import.meta.env.VITE_ENABLE_CHAT_EXPORT === 'true';
 const TOPICS: { label: string; question: string; icon: IconName; color: string }[] = [
   { label: 'Licencia de conducir', question: '¿Cómo puedo obtener o renovar mi licencia de conducir?', icon: 'car', color: 'blue' },
   { label: 'Permiso de circulación', question: '¿Cómo pago el permiso de circulación en línea?', icon: 'card', color: 'orange' },
   { label: 'Reciclaje y compostaje', question: '¿Cuáles son los canales de comunicación para preguntas sobre reciclaje en Peñalolén?', icon: 'leaf', color: 'green' },
   { label: 'Registro Social de Hogares', question: '¿Cómo puedo obtener el Registro Social de Hogares (RSH)?', icon: 'home', color: 'violet' },
 ];
-type Turn = { question: string; data?: ChatResponse; error?: string };
 
 // Una respuesta instantánea se siente artificial. Mantenemos el indicador de
 // "buscando" entre 1,5 y 2,5 segundos sin retrasar los errores.
@@ -65,12 +66,13 @@ export default function App() {
   const historyRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const mapOpener = useRef<HTMLElement | null>(null);
+  const turnCount = turns.length;
 
   useEffect(() => {
-    if (!turns.length || !historyRef.current) return;
+    if (!turnCount || !historyRef.current) return;
     const region = historyRef.current;
     region.scrollTop = region.scrollHeight;
-  }, [turns, loading]);
+  }, [turnCount, loading]);
 
   useEffect(() => {
     if (catalogAttempt === 0) return;
@@ -92,11 +94,11 @@ export default function App() {
     setMap({ initial });
   }
 
-  function closeMap(service?: string) {
-    if (service) setInput('Quiero orientación sobre ' + service.toLocaleLowerCase('es-CL') + '.');
+  function closeMap(question?: string) {
+    if (question) setInput(question);
     setMap(null);
     requestAnimationFrame(() => {
-      if (service) inputRef.current?.focus();
+      if (question) inputRef.current?.focus();
       else mapOpener.current?.focus();
     });
   }
@@ -123,6 +125,9 @@ export default function App() {
       }
       if (failure instanceof RequestError && failure.status === 400) {
         error = 'La verificación venció o no se pudo completar. Intenta enviar la consulta nuevamente.';
+      }
+      if (failure instanceof RequestError && [403, 503].includes(failure.status) && !failure.message.startsWith('HTTP ')) {
+        error = failure.message;
       }
       setTurns((previous) => [...previous.slice(0, -1), { ...pendingTurn, error }]);
     } finally {
@@ -179,13 +184,17 @@ export default function App() {
             <div><h2 id="chat-title" tabIndex={-1}>Peñalolín</h2>
               <p className="availability"><span aria-hidden="true"/> {loading ? 'Buscando en la base municipal' : 'Disponible para orientarte'}</p>
             </div>
+            {EXPORT_ENABLED && <button type="button" className="export-button" aria-label="Exportar conversación en JSON"
+              onClick={() => downloadConversation(turns, TOPICS)}>
+              <Icon name="download" size={17}/> Exportar JSON
+            </button>}
           </header>
           <div className="chat-history" ref={historyRef} role="log" aria-label="Conversación" aria-live="polite">
             <div className="assistant-turn welcome-turn">
               <div className={'avatar-orbit' + (!turns.length ? ' idle' : '')}><Avatar className="message-avatar"/></div>
               <div className="welcome-message">
-                <h3>¡Hola! Soy Peñalolín. ¿En qué te puedo ayudar?</h3>
-                <p>Escribe tu pregunta o elige uno de los temas de abajo para empezar.</p>
+                <h3>{WELCOME.title}</h3>
+                <p>{WELCOME.text}</p>
               </div>
             </div>
             {turns.length === 0 && <div className="topics">
@@ -199,10 +208,12 @@ export default function App() {
               <div className="user-turn"><span className="sr-only">Tu consulta: </span>{turn.question}</div>
               {turn.data && <div className={'assistant-turn replied' + (!loading && i === turns.length - 1 ? ' waiting' : '')}><Avatar className="message-avatar"/>
                 <AnswerCard data={turn.data} session={session} onMap={openMap} busy={loading}
+                  helpful={turn.helpful} onFeedback={(helpful) => setTurns((previous) =>
+                    previous.map((item, index) => index === i ? { ...item, helpful } : item))}
                   onQuestion={(question) => void submit(question)}/>
               </div>}
               {turn.error && <div className="answer chat-error" role="status">
-                <p>{turn.error} <a href="tel:+56224868000">+56 2 2486 8000</a></p>
+                <p>{turn.error} <a href={OIRS_PHONE.url}>{OIRS_PHONE.label}</a></p>
                 {i === turns.length - 1 && <button className="text-button" onClick={() => void submit(turn.question, true)}>Reintentar</button>}
               </div>}
             </div>)}

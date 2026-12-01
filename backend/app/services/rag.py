@@ -17,12 +17,23 @@ from openpyxl.utils.exceptions import InvalidFileException
 
 from app.config import settings
 from app.services import conversation, learning, reasoning
-from app.services.knowledge import EXCEL, FAQ, normalize, read_faqs, redact
+from app.services.knowledge import EXCEL, FAQ, URL, normalize, read_faqs, redact
 from app.services.municipal import OIRS, OIRS_PAGE, PLACES, PORTAL, place_ids, related_places, referral, routing
 from app.services.retrieval import SENSITIVE_CASE, Match, Retriever, confident_match, tokens
 
 logger = logging.getLogger(__name__)
+FAQ_SNAPSHOT = EXCEL.parent.parent / "snapshots" / EXCEL.name
+FAQ_LOAD_ERRORS = (OSError, BadZipFile, InvalidFileException, ValueError, KeyError)
 YEAR = re.compile(r"\b20\d{2}\b")
+MUNICIPAL_SOCIAL_QUERY = re.compile(
+    r"(?:(?:la |el )?(?:muni|municipalidad|municipio)(?: de penalolen)? tiene (?:redes(?: sociales)?|instagram)"
+    r"|(?:(?:donde (?:encuentro|veo)|cuales son) (?:las )?)?redes(?: sociales)? "
+    r"(?:oficiales )?(?:de la |del )(?:muni|municipalidad|municipio)(?: de penalolen)?"
+    r"|(?:tienen|tiene la muni) instagram)"
+)
+FOOTBALL_COURTS_QUERY = re.compile(
+    r"(?:donde (?:hay|quedan|estan|encuentro) )?canchas? (?:de )?(?:futbol|futbolito)(?: en penalolen)?"
+)
 LICENSE_RENEWAL_LINK = (
     "https://tramites.penalolen.cl/Tramites/ver/"
     "renovacion-online-de-licencia-de-b---c---d---f"
@@ -30,6 +41,20 @@ LICENSE_RENEWAL_LINK = (
 TAG_FINE_PAYMENT_LINK = (
     "https://tramites.penalolen.cl/Tramites/ver/"
     "pagos-on-line-multas-tag-infraccion"
+)
+TAG_PAYMENT_LABEL = "Pagar multas TAG en línea"
+MUNICIPAL_PAYMENTS = "https://pagos.penalolen.cl/"
+TAG_PAYMENT_INTRO = (
+    "Abre el trámite municipal de multas TAG y elige «Realizar Trámite». "
+    "Ten a mano la placa patente del vehículo."
+)
+LEGACY_TAG_LINK = re.compile(
+    r"(?:https?://)?(?:www\.)?proexsi\.cl/penalolen/partes_empadronados/asp/inplaca\.asp[^\s<>]*",
+    re.IGNORECASE,
+)
+TAG_LOOKUP_PROBLEM = re.compile(
+    r"\b(?:no (?:me )?(?:aparece|sale|encuentro) (?:mi |la )?multa|"
+    r"no (?:me )?(?:reconoce|acepta) (?:mi |la )?patente)\b"
 )
 # Destinos que la Municipalidad publica en su propio portal. Se evalúan con
 # las palabras de la consulta para no usar una página de renovación cuando la
@@ -43,8 +68,8 @@ DIRECT_PROCEDURE_LINKS = (
     ),
     (
         frozenset({"tag"}),
-        frozenset({"pagar", "pago", "pagarla", "pagarlas", "cancelar", "cancelo"}),
-        "Pagar multas TAG en línea",
+        frozenset({"pagar", "pago", "pagos", "paga", "pagarla", "pagarlas", "cancelar", "cancelo"}),
+        TAG_PAYMENT_LABEL,
         TAG_FINE_PAYMENT_LINK,
     ),
 )
@@ -58,19 +83,32 @@ WEB_ACTION_TERMS = frozenset({
 @lru_cache(maxsize=4)
 def index(path: Path, modified_ns: int, size: int) -> Retriever:
     records = read_faqs(path, modified_ns, size)
-    return Retriever(records, hashlib.sha256(path.read_bytes()).hexdigest())
+    if not records:
+        raise ValueError("La base municipal no contiene fichas legibles")
+    engine = Retriever(records, hashlib.sha256(path.read_bytes()).hexdigest())
+    if path == FAQ_SNAPSHOT:
+        logger.warning("Base municipal principal no disponible. Se cargó el respaldo incluido.")
+    return engine
+
+
+def load_index(path: Path) -> Retriever:
+    info = path.stat()
+    return index(path, info.st_mtime_ns, info.st_size)
 
 
 def get_index() -> Retriever:
-    path = Path(settings.faq_path) if settings.faq_path else EXCEL
-    info = path.stat()
-    return index(path, info.st_mtime_ns, info.st_size)
+    if settings.faq_path:
+        return load_index(Path(settings.faq_path))
+    try:
+        return load_index(EXCEL)
+    except FAQ_LOAD_ERRORS:
+        return load_index(FAQ_SNAPSHOT)
 
 
 def available_index() -> Retriever | None:
     try:
         return get_index()
-    except (OSError, BadZipFile, InvalidFileException, ValueError, KeyError):
+    except FAQ_LOAD_ERRORS:
         logger.exception("No se pudo abrir la base municipal")
         return None
 
@@ -208,25 +246,142 @@ def faq_actions(faq: FAQ, question: str = "") -> list[dict[str, str]]:
 
 async def answer(message: str, session: str | None = None) -> dict[str, object]:
     question, greeting = conversation.split_greeting(message)
-    individual = bool(SENSITIVE_CASE.search(normalize(question))) or redact(question) != question
+    session_key = learning.session_hash(session)
+    context = conversation.session_context(session_key)
+    if conversation.OUTSIDE_ROLE.search(normalize(question)):
+        return chat_turn("Puedo ayudarte con trámites y servicios de la Municipalidad de Peñalolén.", [])
+    social_intent = conversation.social_intent(question)
+    if social_intent == "recall":
+        if context and context.tag_payment:
+            return chat_turn("El último tema municipal que tengo presente es el pago de multas TAG.", [])
+        if context and context.topic:
+            return chat_turn(f"El último tema municipal que tengo presente es {context.topic.caption}.", [])
+        return chat_turn("¿Qué trámite o servicio quieres retomar?", [])
+    if context is not None:
+        greeting = ""
+
+    without_urls = URL.sub("", question)
+    link_query = normalize(without_urls)
+    link_words = tokens(without_urls)
+    tag_link = {"tag", "multa"} <= link_words
+    if context and context.tag_payment and TAG_LOOKUP_PROBLEM.search(link_query):
+        result = chat_turn(
+            "Si la multa TAG no aparece al ingresar la patente, puedes consultar a la Dirección de "
+            "Tránsito para que te oriente sobre ese caso.",
+            [],
+        )
+        result["referral"] = referral(routing("direccion de transito"))
+        conversation.remember(session_key, context)
+        return result
+    if (
+        not SENSITIVE_CASE.search(link_query)
+        and redact(without_urls) == without_urls
+        and conversation.reports_link_problem(without_urls)
+        and conversation.topic_for(link_words) is None
+    ):
+        result = chat_turn("¿De qué trámite era el enlace? Así puedo indicarte el canal correcto.", [])
+        if tag_link or (context and context.tag_payment):
+            result = chat_turn(
+                "Para pagar las multas TAG, puedes abrir la ficha municipal o entrar al Portal de Pagos "
+                "al que lleva «Realizar Trámite». ¿La página no abre o la multa no aparece al ingresar la patente?",
+                [],
+            )
+            result["actions"] = [
+                {"label": TAG_PAYMENT_LABEL, "url": TAG_FINE_PAYMENT_LINK},
+                {"label": "Abrir Portal de Pagos", "url": MUNICIPAL_PAYMENTS},
+            ]
+            context = conversation.Context(tag_payment=True, official_link=True)
+        elif context and context.official_link:
+            result = chat_turn(
+                "Puedes buscar el trámite en el portal municipal. ¿Qué enlace no te sirvió y qué pasó al abrirlo?",
+                [],
+            )
+            result["actions"] = [{"label": "Ver portal de trámites", "url": PORTAL}]
+        conversation.remember(session_key, context or conversation.Context())
+        return result
+
+    words = tokens(question)
+    topic = conversation.topic_for(words)
+    asks_how = re.fullmatch(r"(?:y )?como (?:puedo hacer(?:lo)?|lo hago|se hace)", normalize(question))
+    if context and context.tag_payment and (asks_how or words in ({"pago"}, {"virtual"}, {"requisito"})):
+        result = chat_turn(TAG_PAYMENT_INTRO, [])
+        result["actions"] = [{"label": TAG_PAYMENT_LABEL, "url": TAG_FINE_PAYMENT_LINK}]
+        conversation.remember(session_key, context)
+        return result
+    if context and context.topic and not topic:
+        if words and words <= conversation.SHORT_FOLLOW_UP:
+            result = await answer_question(f"{question} sobre {context.topic.caption}", greeting, continuing=True)
+            conversation.remember(session_key, conversation.Context(
+                context.topic, official_link=any(action["url"] != PORTAL for action in result["actions"]),
+            ))
+            return result
+        if asks_how:
+            conversation.remember(session_key, context)
+            return await asyncio.to_thread(
+                suggested_turn, f"¿Qué necesitas sobre {context.topic.caption}?", context.topic.options,
+            )
+
+    result = await answer_question(question, greeting, message, session, continuing=context is not None)
+    if context and social_intent:
+        next_context = context
+    else:
+        actions = result["actions"]
+        next_context = conversation.Context(
+            topic,
+            tag_payment=any(action["url"] == TAG_FINE_PAYMENT_LINK for action in actions),
+            official_link=any(action["url"] != PORTAL for action in actions),
+        )
+    conversation.remember(session_key, next_context)
+    return result
+
+
+async def answer_question(
+    question: str, greeting: str, message: str | None = None, session: str | None = None, *, continuing: bool = False,
+) -> dict[str, object]:
+    normalized = normalize(question)
+    individual = bool(SENSITIVE_CASE.search(normalized)) or redact(question) != question
+    if not individual:
+        if conversation.INCOMPLETE_CONTACT.search(normalized):
+            return chat_turn(f"{greeting}¿Para qué trámite o situación necesitas el teléfono?", [])
+        if MUNICIPAL_SOCIAL_QUERY.fullmatch(normalized):
+            result = chat_turn(greeting + "La Municipalidad de Peñalolén publica novedades en sus redes sociales.", [])
+            result["actions"] = [
+                {"label": "Instagram de la Municipalidad", "url": "https://www.instagram.com/penalolen/"},
+                {"label": "Facebook de la Municipalidad", "url": "https://www.facebook.com/munipena/"},
+                {"label": "Ver referencia municipal", "url": "https://www.penalolen.cl/wp-content/uploads/2024/05/Guia-Desastres-WEB.pdf#page=52"},
+            ]
+            return result
+        if FOOTBALL_COURTS_QUERY.fullmatch(normalized):
+            result = chat_turn(
+                greeting + "La Corporación Municipal de Deportes publica recintos de fútbol y futbolito. "
+                "Puedes revisar sus direcciones y consultar la disponibilidad de cada cancha.", [],
+            )
+            result["actions"] = [
+                {"label": "Ver recintos y direcciones", "url": "https://deportespenalolen.cl/valores-arriendo-de-recintos/"},
+            ]
+            return result
     contact = conversation.contact_request(question) if not individual else None
     if contact:
         return await asyncio.to_thread(contact_turn, greeting, contact)
     words = tokens(question)
-    engine = await asyncio.to_thread(available_index)
-    social = conversation.small_talk(question, greeting) if not individual else None
+    social = conversation.small_talk(question, greeting, continuing) if not individual else None
     if social and words == {"ubicacion"} and place_ids(normalize(question)):
         # La pregunta genérica "¿dónde queda...?" no debe tapar un recinto que
         # sí está en el directorio municipal ("la muni", "la municipalidad").
         social = None
     if social:
         text, options = social
-        if engine and words and words <= conversation.INTENT_ONLY:
+        if not options:
+            return chat_turn(text, [])
+        if words and words <= conversation.INTENT_ONLY:
+            engine = await asyncio.to_thread(available_index)
             # "Quiero denunciar" no tiene tema, pero sí una intención con fichas
             # propias: se ofrecen esas antes que los trámites más usados.
-            options = conversation.intent_options(words, engine.faqs) or options
+            if engine:
+                options = conversation.intent_options(words, engine.faqs) or options
         return await asyncio.to_thread(suggested_turn, text, options)
 
+    engine = await asyncio.to_thread(available_index)
     topic = conversation.topic_for(words)
     requested_years = set(YEAR.findall(question))
 
@@ -235,12 +390,19 @@ async def answer(message: str, session: str | None = None) -> dict[str, object]:
         if corrected != words:
             words = corrected
             topic = conversation.topic_for(words)
+        if words == {"sacar", "permiso", "circulacion"}:
+            return chat_turn(
+                greeting + "¿Necesitas sacar el primer permiso de circulación o renovar uno que ya tienes?",
+                conversation.suggestions(
+                    (conversation.FIRST_PERMIT, conversation.PERMIT_RENEWAL), engine.faqs,
+                ),
+            )
 
     ranks, selected = await asyncio.to_thread(retrieve, engine, question)
     # La aclaración temática solo se usa cuando la búsqueda no encontró una
     # ficha con evidencia suficiente. Antes bloqueaba paráfrasis válidas como
     # "dónde pago el permiso de circulación".
-    if topic and not individual and not requested_years and selected is None:
+    if engine and topic and not individual and not requested_years and selected is None:
         follow_up = conversation.clarify(topic, words)
         if follow_up:
             return await asyncio.to_thread(suggested_turn, greeting + follow_up, topic.options)
@@ -300,6 +462,12 @@ async def answer(message: str, session: str | None = None) -> dict[str, object]:
             PLACES[key].source_url: {"label": "Ver directorio municipal de recintos", "url": PLACES[key].source_url}
             for key in locations
         }.values())
+    elif engine is None:
+        destination = routing(question)
+        text = (
+            "La base de fichas municipales está temporalmente fuera de servicio. "
+            "Puedes volver a intentar o consultar con la unidad indicada abajo."
+        )
     elif not faq:
         routing_query = f"{question} {topic.caption}" if topic else question
         destination = routing(routing_query, lead)
@@ -323,26 +491,34 @@ async def answer(message: str, session: str | None = None) -> dict[str, object]:
                 "Si precisas el trámite o servicio, vuelvo a buscar; también puedes usar el canal municipal de abajo.",
             ))
     else:
+        actions = faq_actions(faq, question)
+        tag_payment = any(action["url"] == TAG_FINE_PAYMENT_LINK for action in actions)
+        lines = [clean for line in faq.lines if (clean := LEGACY_TAG_LINK.sub("", line).strip())]
         if faq.reviewed:
-            excerpt = await select_intro(question, faq) or direct_intro(faq)
-            text = excerpt or "Te comparto la información publicada por la Municipalidad."
+            if tag_payment:
+                text = TAG_PAYMENT_INTRO
+            else:
+                excerpt = await select_intro(question, faq) or direct_intro(faq)
+                text = (
+                    LEGACY_TAG_LINK.sub("", excerpt).strip() if excerpt else ""
+                ) or "Te comparto la información publicada por la Municipalidad."
         else:
             destination = routing(question, faq)
             text = (
                 "Encontré una referencia en el registro histórico. Antes de hacer el trámite, "
                 "confirma su vigencia con la unidad de atención."
             )
-        lines = list(faq.lines)
-        if excerpt and lines[0] == excerpt:
+        if excerpt and lines and lines[0] == text:
             lines.pop(0)
         if lines:
             sections = [{"title": "Información del trámite", "lines": lines}]
         sources = [faq.source()]
-        actions = faq_actions(faq, question)
     if destination and not actions:
         actions = [{"label": "Ver portal de trámites", "url": PORTAL}]
     try:
-        interaction = await asyncio.to_thread(learning.record, message, session, ranks, selected)
+        interaction = (
+            await asyncio.to_thread(learning.record, message, session, ranks, selected) if message is not None else None
+        )
     except (sqlite3.Error, OSError):
         logger.warning("No se pudo registrar la interacción", exc_info=True)
         interaction = None
