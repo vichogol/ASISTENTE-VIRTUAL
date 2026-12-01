@@ -85,7 +85,11 @@ def index(path: Path, modified_ns: int, size: int) -> Retriever:
     records = read_faqs(path, modified_ns, size)
     if not records:
         raise ValueError("La base municipal no contiene fichas legibles")
-    engine = Retriever(records, hashlib.sha256(path.read_bytes()).hexdigest())
+    # El índice semántico debe invalidarse si cambia cómo se interpreta el
+    # Excel, incluso cuando el archivo sigue teniendo los mismos bytes.
+    contents = [(faq.key, faq.revision, faq.tags) for faq in records]
+    revision = hashlib.sha256(json.dumps(contents).encode()).hexdigest()
+    engine = Retriever(records, revision)
     if path == FAQ_SNAPSHOT:
         logger.warning("Base municipal principal no disponible. Se cargó el respaldo incluido.")
     return engine
@@ -187,7 +191,7 @@ def contact_turn(greeting: str, kind: str) -> dict[str, object]:
 def direct_intro(faq: FAQ) -> str | None:
     first = faq.lines[0]
     # Preserve the official wording. Lists and long passages have their own layout.
-    if len(first) <= 240 and first[:1].isalpha() and first.endswith((".", "?", "!")):
+    if len(first) <= 240 and first.lstrip("¡¿")[:1].isalpha() and first.endswith((".", "?", "!")):
         return first
     return None
 
@@ -361,7 +365,8 @@ async def answer_question(
             ]
             return result
     contact = conversation.contact_request(question) if not individual else None
-    if contact:
+    engine = await asyncio.to_thread(available_index) if contact else None
+    if contact and (not engine or normalized not in engine.exact_questions):
         return await asyncio.to_thread(contact_turn, greeting, contact)
     words = tokens(question)
     social = conversation.small_talk(question, greeting, continuing) if not individual else None
@@ -381,7 +386,8 @@ async def answer_question(
                 options = conversation.intent_options(words, engine.faqs) or options
         return await asyncio.to_thread(suggested_turn, text, options)
 
-    engine = await asyncio.to_thread(available_index)
+    if not contact:
+        engine = await asyncio.to_thread(available_index)
     topic = conversation.topic_for(words)
     requested_years = set(YEAR.findall(question))
 
@@ -399,6 +405,15 @@ async def answer_question(
             )
 
     ranks, selected = await asyncio.to_thread(retrieve, engine, question)
+    if selected is None and ranks and ranks[0].method == "exacta" and not individual:
+        result = chat_turn(
+            greeting + "Las fichas municipales de esta consulta tienen respuestas distintas. "
+            "Puedes confirmar cuál está vigente con la unidad indicada abajo.",
+            [],
+        )
+        result["sources"] = [match.faq.source() for match in ranks if match.faq.reviewed == ranks[0].faq.reviewed]
+        result["referral"] = referral(routing(question, ranks[0].faq))
+        return result
     # La aclaración temática solo se usa cuando la búsqueda no encontró una
     # ficha con evidencia suficiente. Antes bloqueaba paráfrasis válidas como
     # "dónde pago el permiso de circulación".
@@ -454,7 +469,9 @@ async def answer_question(
             "que indicas. La unidad indicada abajo puede ayudarte a confirmar los datos vigentes."
         )
         selected = None
-    elif locations and not (words & {"horario", "costo", "requisito", "agenda"}):
+    elif locations and not (selected and selected.method == "exacta" and selected.faq.reviewed) and not (
+        words & {"horario", "costo", "requisito", "agenda"}
+    ):
         text = "Aquí tienes la dirección publicada por la Municipalidad. En la ficha puedes revisar el recinto y cómo llegar."
         selected = None
         faq = None

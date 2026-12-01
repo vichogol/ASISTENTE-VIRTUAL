@@ -23,3 +23,4 @@ Thumbs.db
 backend/.coverage
 frontend/.env.*
 !frontend/.env.example
+/tmp

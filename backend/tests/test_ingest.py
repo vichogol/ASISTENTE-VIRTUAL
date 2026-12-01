@@ -52,3 +52,16 @@ def test_official_workbook_includes_reviewed_and_legacy_faqs():
     assert Counter(faq.sheet for faq in records.values()) == {"Revisdas": 843, "preguntasfrecuentes": 191}
     assert records["Revisdas:1"].reviewed
     assert not records["preguntasfrecuentes:1"].reviewed
+
+
+def test_yunus_answers_are_loaded_from_the_correct_column():
+    from app.services.knowledge import EXCEL, YUNUS_AREAS, normalize, read_faqs
+
+    snapshot = EXCEL.parent.parent / "snapshots" / EXCEL.name
+    stat = snapshot.stat()
+    records = read_faqs(snapshot, stat.st_mtime_ns, stat.st_size)
+    yunus = [faq for faq in records if normalize(faq.unit) == "corporacion yunus"]
+    assert len(yunus) == 49
+    assert {normalize(faq.tags) for faq in yunus} == YUNUS_AREAS
+    assert all(normalize(faq.text) not in YUNUS_AREAS for faq in yunus)
+    assert next(faq for faq in yunus if faq.row_id == 825).text == "¡Claro que sí! Están abiertas a todo público."

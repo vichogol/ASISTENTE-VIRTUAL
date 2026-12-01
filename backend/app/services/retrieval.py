@@ -139,6 +139,9 @@ URL_WORDS = re.compile(r"\b(?:en linea|por internet|online|on line)\b")
 
 def tokens(value: str) -> frozenset[str]:
     text = URL_WORDS.sub(" virtual ", normalize(value))
+    text = re.sub(r"\b(?:soy de|vengo de|vivo en|resido en) otra comuna\b", "otra comuna", text)
+    text = re.sub(r"\bir a (?=(?:(?:una?|la|las|los) )?ferias?\b)", "asistir a ", text)
+    text = re.sub(r"\bferias? laborales?\b", "feria laboral", text)
     text = re.sub(r"\b(?:rsh|registro social)\b(?! de hogares)", "registro social de hogares", text)
     text = re.sub(r"\bpermiso (?:del? )?(?:auto|vehiculo|automovil)\b", "permiso circulacion", text)
     text = re.sub(r"\b(?:carnet|carne|licencia) (?:para|de) (?:manejar|conducir)\b", "licencia conducir", text)
@@ -389,6 +392,9 @@ class Retriever:
             )
             for faq in faqs
         )
+        self.exact_questions: dict[str, list[FAQ]] = {}
+        for faq, key, _, _, _ in self.index:
+            self.exact_questions.setdefault(key, []).append(faq)
         self.title_stems = tuple(frozenset(stem(word) for word in row[2]) for row in self.index)
         self.body_stems = tuple(frozenset(stem(word) for word in row[4]) for row in self.index)
         self.title_qualifiers = tuple(qualifiers(row[2]) for row in self.index)
@@ -421,9 +427,9 @@ class Retriever:
         query = normalize(message)
         exact = [
             Match(faq, 1.0, "exacta", True)
-            for faq, question, _, _, _ in self.index if query == question
+            for faq in self.exact_questions.get(query, ())
         ]
-        if exact and any(result.faq.reviewed for result in exact):
+        if exact:
             return sorted(exact, key=lambda result: not result.faq.reviewed)
         raw_words = tokens(message)
         words = self.correct_keywords(raw_words)
@@ -554,8 +560,6 @@ class Retriever:
             )
             similarity = SequenceMatcher(None, query, question, autojunk=False).ratio()
             ranked.append(Match(faq, score, method, eligible, title_hits, similarity))
-        if exact:
-            ranked = exact + [candidate for candidate in ranked if candidate.faq.key not in {m.faq.key for m in exact}]
         semantic = vector_scores(message, self.revision) if any(match.eligible for match in ranked) else {}
         ranked.sort(key=lambda match: (
             match.eligible,

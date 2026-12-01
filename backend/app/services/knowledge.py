@@ -20,6 +20,13 @@ PRIVATE = re.compile(
     r"(?<!\w)\+?\d(?:[ .-]*\d){7,}(?!\w)", re.I,
 )
 
+# En el bloque de Yunus del Excel original, «descripción» contiene el área
+# temática y «etiquetas» contiene la respuesta publicada.
+YUNUS_AREAS = frozenset({
+    "general yunus", "negocios e innovacion", "desarrollo laboral",
+    "formacion de talento", "inclusion",
+})
+
 
 def normalize(text: str) -> str:
     folded = unicodedata.normalize("NFKD", text.casefold())
@@ -147,13 +154,18 @@ def read_faqs(path: Path, modified_ns: int, size: int) -> tuple[FAQ, ...]:
                 except (ValueError, TypeError):
                     continue
                 question = str(record.get("nombrePreguntaFrecuente") or "").strip()
-                lines, links = clean_answer(str(record.get("descripcionPreguntaFrecuente") or ""))
+                unit = str(record.get("Direccion") or "").strip()
+                description = str(record.get("descripcionPreguntaFrecuente") or "")
+                tags = str(record.get("tagPreguntaFrecuente") or "")
+                if normalize(unit) == "corporacion yunus" and normalize(description) in YUNUS_AREAS:
+                    description, tags = tags, description
+                lines, links = clean_answer(description)
                 if question and lines:
                     records.append(FAQ(
                         f"{sheet.title}:{row_id}", row_id, sheet.title, sheet.sheet_state == "visible",
-                        question, str(record.get("Direccion") or "").strip(),
+                        question, unit,
                         " ".join(str(record.get("categoriaPreguntaFrecuente") or "").split()),
-                        str(record.get("tagPreguntaFrecuente") or ""), lines, links,
+                        tags, lines, links,
                     ))
     finally:
         workbook.close()

@@ -6,6 +6,34 @@ import pytest
 from app.services import rag
 
 
+@pytest.mark.parametrize("message", [
+    "¿Si soy de otra comuna puedo asistir a las ferias laborales que organiza Yunus?",
+    "¿Puedo ir a una feria laboral de Yunus si vivo en otra comuna?",
+])
+def test_yunus_job_fairs_return_the_published_answer(message):
+    result = asyncio.run(rag.answer(message))
+    assert result["intro"] == "¡Claro que sí! Están abiertas a todo público."
+    assert result["sources"][0]["id"] == 825
+
+
+def test_yunus_training_does_not_inherit_job_fair_eligibility():
+    result = asyncio.run(rag.answer("¿Puedo postular a los cursos de Yunus si vivo en otra comuna?"))
+    assert result["sources"][0]["id"] == 804
+    assert "pueden variar caso a caso" in result["answer"]
+
+
+def test_exact_contact_question_uses_the_municipal_faq():
+    result = asyncio.run(rag.answer("¿Cómo contacto a Ecoparque en Peñalolén?"))
+    assert result["sources"][0]["id"] == 129
+
+
+def test_conflicting_reviewed_faqs_are_disclosed_and_referred():
+    result = asyncio.run(rag.answer("¿Quiénes integran el Concejo Municipal de Peñalolén?"))
+    assert {source["id"] for source in result["sources"]} == {320, 337}
+    assert result["referral"] and not result["sections"]
+    assert "respuestas distintas" in result["intro"]
+
+
 @pytest.mark.parametrize("message", ["Hola", "¡Buenas tardes!", "Hola asistente", "Hola, buenas tardes"])
 def test_greetings_are_a_conversation_not_a_referral(message):
     result = asyncio.run(rag.answer(message))
