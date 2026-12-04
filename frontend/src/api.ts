@@ -101,10 +101,10 @@ export function safeLink(raw: string): string | undefined {
   }
 }
 
-export function mapLink({ latitude, longitude, address }: Building): Link {
+export function mapLink({ id, latitude, longitude, address }: Building): Link {
   if (latitude == null || longitude == null) {
     return {
-      label: 'Buscar dirección en Google Maps',
+      label: id === 'caf' ? 'Cómo llegar' : 'Buscar dirección en Google Maps',
       url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address),
     };
   }
