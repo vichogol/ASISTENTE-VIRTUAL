@@ -82,7 +82,6 @@ PLACE_TERMS = (
     ("yunus", ("yunus",)),
     ("adulto-mayor", ("centro adulto mayor", "centro de adulto mayor", "centro del adulto mayor")),
     ("kintun", ("kintun",)),
-    ("bodega", ("bodega municipal",)),
     ("mediacion", ("centro de mediacion", "mediacion vecinal", "ictinos 1626")),
     ("registro-civil", ("registro civil",)),
 )

@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
-import { type Building, routeTo } from './api.ts';
+import { type Building, mapLink } from './api.ts';
 import { Icon } from './Icons.tsx';
 import { BuildingPhoto } from './BuildingPhoto.tsx';
 import { MapViewport } from './MapViewport.tsx';
@@ -11,6 +11,7 @@ export function MapDialog({ buildings, initial, unavailable, onRetry, onClose, o
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const [selectedId, setSelectedId] = useState(initial?.id);
   const selected = buildings.find((building) => building.id === selectedId);
+  const locationLink = selected && mapLink(selected);
 
   useEffect(() => {
     const node = dialog.current;
@@ -47,11 +48,12 @@ export function MapDialog({ buildings, initial, unavailable, onRetry, onClose, o
         </div>
       </div>
       <aside className="map-detail" aria-live="polite">
-        {selected ? <>
+        {selected && locationLink ? <>
           <h3 ref={detailHeading} tabIndex={-1}>{selected.name}</h3>
           <BuildingPhoto key={selected.id} building={selected}/>
           {selected.photo_caption && <p className="photo-description">{selected.photo_caption}</p>}
           <p className="location"><Icon name="pin" size={17}/>{selected.address}</p>
+          {selected.access_note && <p>{selected.access_note}</p>}
           {selected.latitude == null && <p>Ubicación 3D pendiente de confirmar. Puedes consultar la dirección publicada.</p>}
           {(selected.services.length > 0 || selected.service) && <h4>Trámites y servicios</h4>}
           {selected.service && <p className="map-associated">{selected.service}</p>}
@@ -60,7 +62,7 @@ export function MapDialog({ buildings, initial, unavailable, onRetry, onClose, o
               <button className="text-button" onClick={() => onService(question)}>{label} <Icon name="arrow" size={13}/></button>
             </li>)}</ul>
             : selected.services.length > 0 && <ul>{selected.services.map((service) => <li key={service}>{service}</li>)}</ul>}
-          <a className="primary-button" href={routeTo(selected)} target="_blank" rel="noreferrer">Cómo llegar <Icon name="external" size={16}/></a>
+          <a className="primary-button" href={locationLink.url} target="_blank" rel="noreferrer">{locationLink.label} <Icon name="external" size={16}/></a>
           <a className="source-link" href={selected.source_url} target="_blank" rel="noreferrer">Fuente municipal <Icon name="external" size={14}/></a>
         </> : <><h3>Recintos municipales</h3><p>Elige un edificio en el mapa o en la lista para abrir su ficha.</p></>}
       </aside>

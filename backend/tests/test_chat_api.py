@@ -83,7 +83,7 @@ def test_map_services_have_an_answer_from_a_faq_or_an_official_channel(monkeypat
         "cav": [255, 791, 181], "san-luis": [480, None, None],
         "consistorial": [None, None], "chimkowe": [519], "piscina": [1],
         "chileatiende": [None], "caf": [None], "yunus": [816, 826, 807],
-        "adulto-mayor": [345], "orientales": [623, 588, 258], "bodega": [],
+        "adulto-mayor": [345], "orientales": [623, 588, 258],
         "mediacion": [400], "juzgado": [None, 794], "kintun": [356], "registro-civil": [259, None],
     }
 

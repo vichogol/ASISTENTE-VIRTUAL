@@ -36,6 +36,7 @@ class Building:
     photo_source: str | None = None
     photo_caption: str | None = None
     photo_kind: Literal["photo", "illustration", "logo"] = "photo"
+    access_note: str | None = None
 
     def public(self) -> dict:
         return {
@@ -126,10 +127,6 @@ PLACES = {
                  DIRECTORY_PAGE, "https://www.openstreetmap.org/way/1485888085",
                  "/recintos/orientales.png", DIRECTORY_PAGE, "Ilustración municipal del edificio Orientales",
                  photo_kind="illustration"),
-        Building("bodega", "Bodega Municipal", "Bodega Municipal", "Maravedies 1076, Peñalolén",
-                 None, None, "civic", (), BRANCHES, None,
-                 "/recintos/bodega.png", DIRECTORY_PAGE, "Ilustración municipal de la Bodega",
-                 photo_kind="illustration"),
         Building("mediacion", "Centro de Mediación Vecinal", "Mediación Vecinal", "Ictinos 1626, Peñalolén",
                  None, None, "civic", (
                      ("Orientación para mediación vecinal", "¿Qué necesito para comenzar una mediación?"),
@@ -159,6 +156,8 @@ PLACES = {
                  ),
                  DIRECTORY_PAGE, "https://www.openstreetmap.org/node/7070202755",
                  "/recintos/registro-civil.jpg", CIVIC_SURVEY + "#page=20",
-                 "Vista aérea municipal con el edificio del Registro Civil identificado"),
+                 "Vista aérea municipal con el edificio del Registro Civil identificado",
+                 # Informe Ambiental del Centro Cívico, figura 39, accesos del recinto.
+                 access_note="El Centro Cívico tiene acceso peatonal por Av. Grecia."),
     )
 }

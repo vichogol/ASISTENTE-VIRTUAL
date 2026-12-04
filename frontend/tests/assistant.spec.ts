@@ -17,6 +17,8 @@ const pool = {
 };
 const townHall = { ...pool, id: 'cav', name: 'Centro de Atención al Vecino', short_name: 'Atención al Vecino',
   latitude: -33.47678, longitude: -70.54261, style: 'civic', address: 'Av. Grecia 8735, Peñalolén', service: null };
+const civilRegistry = { ...townHall, id: 'registro-civil', name: 'Registro Civil de Peñalolén', short_name: 'Registro Civil',
+  latitude: -33.47669, longitude: -70.54148, access_note: 'El Centro Cívico tiene acceso peatonal por Av. Grecia.' };
 
 test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ page }) => {
   let sessionId: string;
@@ -39,7 +41,7 @@ test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ pag
     expect(route.request().postDataJSON()).toEqual({ helpful: true, session_id: sessionId });
     await route.fulfill({ status: 204 });
   });
-  await page.route('**/api/buildings', (route) => route.fulfill({ json: [townHall, pool] }));
+  await page.route('**/api/buildings', (route) => route.fulfill({ json: [townHall, pool, civilRegistry] }));
 
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Peñalolén, tu asistente virtual municipal');
@@ -59,13 +61,17 @@ test('consulta, fuente, valoración y mapa centrado en el recinto', async ({ pag
   await open.click();
   const map = page.getByRole('dialog', { name: 'Mapa 3D de Peñalolén' });
   await expect(map.getByRole('button', { name: 'Piscina Municipal' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /Ricardo%20Grellet/);
+  await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /destination=-33\.47812%2C-70\.54212$/);
   await expect(map.locator('canvas')).toBeVisible();
   await expect(map.locator('.geo-marker[data-selected=true]')).toHaveCount(1);
   await map.getByRole('button', { name: 'Girar a la derecha' }).click();
   await map.getByRole('button', { name: 'Acercar' }).click();
   await map.getByRole('button', { name: 'Atención al Vecino' }).click();
   await expect(map.getByRole('heading', { name: townHall.name })).toBeVisible();
+  await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /destination=-33\.47678%2C-70\.54261$/);
+  await map.locator('.map-places').getByRole('button', { name: 'Registro Civil', exact: true }).click();
+  await expect(map.getByText(civilRegistry.access_note)).toBeVisible();
+  await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /destination=-33\.47669%2C-70\.54148$/);
   await page.keyboard.press('Escape');
   await expect(map).toHaveCount(0);
   await expect(open).toBeFocused();
@@ -200,7 +206,7 @@ test.describe('mapa en pantallas táctiles', () => {
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
     await expect(close).toBeInViewport();
-    await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /Ricardo%20Grellet/);
+    await expect(map.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /destination=-33\.47812%2C-70\.54212$/);
     await map.getByRole('button', { name: 'Cursos y talleres de piscina' }).tap();
     await expect(map).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Tu consulta municipal' })).toHaveValue(pool.service_questions[0].question);

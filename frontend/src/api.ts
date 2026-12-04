@@ -15,6 +15,7 @@ export type Building = {
   photo_source?: string | null;
   photo_caption?: string | null;
   photo_kind?: 'photo' | 'illustration' | 'logo';
+  access_note?: string | null;
   service?: string | null;
 };
 
@@ -100,6 +101,15 @@ export function safeLink(raw: string): string | undefined {
   }
 }
 
-export function routeTo(building: Building): string {
-  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(building.address);
+export function mapLink({ latitude, longitude, address }: Building): Link {
+  if (latitude == null || longitude == null) {
+    return {
+      label: 'Buscar dirección en Google Maps',
+      url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address),
+    };
+  }
+  return {
+    label: 'Cómo llegar',
+    url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(`${latitude},${longitude}`),
+  };
 }

@@ -79,6 +79,7 @@ class Building(BaseModel):
     photo_source: str | None = None
     photo_caption: str | None = None
     photo_kind: Literal["photo", "illustration", "logo"] = "photo"
+    access_note: str | None = None
     service: str | None = None
 
 

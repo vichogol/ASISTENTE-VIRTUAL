@@ -70,8 +70,9 @@ def test_feedback_http_and_catalog(monkeypatch, tmp_path):
     assert client.put(url, json={"session_id": "vecina", "helpful": "sí"}).status_code == 422
     assert client.post("/api/chat", json={"message": "   "}).status_code == 422
     places = client.get("/api/buildings").json()
-    assert len(places) == len({place["id"] for place in places}) == 15
-    assert {place["id"] for place in places} >= {"caf", "bodega", "mediacion", "chileatiende", "registro-civil"}
+    assert len(places) == len({place["id"] for place in places}) == 14
+    assert {place["id"] for place in places} >= {"caf", "mediacion", "chileatiende", "registro-civil"}
+    assert not any(place["id"] == "bodega" for place in places)
     assert all(place["address"] and place["source_url"] for place in places)
     assert all((place["latitude"] is None) == (place["longitude"] is None) for place in places)
     mapped = [place for place in places if place["latitude"] is not None]
