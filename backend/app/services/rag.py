@@ -43,6 +43,8 @@ TAG_FINE_PAYMENT_LINK = (
     "pagos-on-line-multas-tag-infraccion"
 )
 TAG_PAYMENT_LABEL = "Pagar multas TAG en línea"
+PERMIT_PAYMENT_LINK = "https://pdc24.penalolen.cl/NewWebapp/"
+PERMIT_PAYMENT_LABEL = "Pagar permiso de circulación en línea"
 MUNICIPAL_PAYMENTS = "https://pagos.penalolen.cl/"
 TAG_PAYMENT_INTRO = (
     "Abre el trámite municipal de multas TAG y elige «Realizar Trámite». "
@@ -207,6 +209,11 @@ def official_portal_url(url: str) -> bool:
 
 def direct_procedure(question: str) -> tuple[str, str] | None:
     question_words = set(normalize(question).split())
+    permit_words = tokens(question)
+    if {"permiso", "circulacion"} <= permit_words and (
+        "pago" in permit_words or {"cancelar", "cancelo"} & question_words
+    ) and not permit_words & {"costo", "horario", "duplicado", "presencial"}:
+        return PERMIT_PAYMENT_LABEL, PERMIT_PAYMENT_LINK
     for subjects, actions, label, url in DIRECT_PROCEDURE_LINKS:
         if subjects <= question_words and actions & question_words:
             return label, url
@@ -414,19 +421,29 @@ async def answer_question(
         result["sources"] = [match.faq.source() for match in ranks if match.faq.reviewed == ranks[0].faq.reviewed]
         result["referral"] = referral(routing(question, ranks[0].faq))
         return result
-    # La aclaración temática solo se usa cuando la búsqueda no encontró una
-    # ficha con evidencia suficiente. Antes bloqueaba paráfrasis válidas como
-    # "dónde pago el permiso de circulación".
-    if engine and topic and not individual and not requested_years and selected is None:
+    shortcut = topic.match(words) if topic else None
+    # Una coincidencia de tema no dice qué acción o dato busca la persona.
+    topic_only = (
+        not individual and not requested_years and not shortcut
+        and not (ranks and ranks[0].method == "exacta")
+        and conversation.is_topic_only(question, words)
+    )
+    if engine and topic and not individual and not requested_years and (selected is None or topic_only):
         follow_up = conversation.clarify(topic, words)
         if follow_up:
             return await asyncio.to_thread(suggested_turn, greeting + follow_up, topic.options)
+
+    if engine and topic_only:
+        options = conversation.nearby_questions(question, words, ranks, engine, topic_only=True)
+        if options:
+            return chat_turn(f"{greeting}Quizás quisiste decir alguna de estas consultas. ¿Cuál te sirve?", options)
+        if selected:
+            return chat_turn(f"{greeting}¿Qué necesitas saber sobre ese tema?", [])
 
     can_apply_keyword = (
         selected.method in {"similar", "palabras_clave"} if selected else not any(item.eligible for item in ranks)
     )
     if topic and engine and not individual and not requested_years and can_apply_keyword:
-        shortcut = topic.match(words)
         faq = engine.faqs.get(shortcut.key) if shortcut else None
         if faq and faq.reviewed and (not selected or selected.faq.key != faq.key):
             # A curated keyword match is traceable and stays below the learning threshold.
@@ -434,7 +451,7 @@ async def answer_question(
             ranks = [selected, *(item for item in ranks if item.faq.key != faq.key)]
 
     place_query = "ubicacion" in words and bool(place_ids(normalize(question)))
-    if selected is None and engine and not individual and not requested_years and not place_query:
+    if selected is None and engine and not individual and not requested_years and not place_query and not topic_only:
         reasoned = await reasoning.reason(question, engine, ranks)
         if reasoned:
             selected = reasoned

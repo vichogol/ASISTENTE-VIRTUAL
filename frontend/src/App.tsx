@@ -1,5 +1,5 @@
 
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { getBuildings, RequestError, sendQuestion, type Building } from './api.ts';
 import { AnswerCard } from './AnswerCard.tsx';
 import { Avatar, Icon, type IconName } from './Icons.tsx';
@@ -67,6 +67,23 @@ export default function App() {
   const inFlight = useRef(false);
   const mapOpener = useRef<HTMLElement | null>(null);
   const turnCount = turns.length;
+
+  useLayoutEffect(() => {
+    const region = historyRef.current;
+    if (!region) return;
+
+    let height = region.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const nextHeight = region.clientHeight;
+      const growth = nextHeight - height;
+      height = nextHeight;
+      if (growth > 0 && region.querySelector('.exchange')) {
+        window.scrollBy({ top: growth, behavior: 'instant' });
+      }
+    });
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!turnCount || !historyRef.current) return;

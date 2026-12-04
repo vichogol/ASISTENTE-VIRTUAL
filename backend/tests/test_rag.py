@@ -30,6 +30,10 @@ def test_paraphrase_preserves_payment_intent():
     result = ask("¿Cómo pago el permiso de circulación en línea?")
     assert result["match"]["method"] == "equivalente"
     assert result["sources"][0]["id"] == 791
+    assert result["actions"][0] == {
+        "label": "Pagar permiso de circulación en línea",
+        "url": "https://pdc24.penalolen.cl/NewWebapp/",
+    }
     assert not result["referral"]
 
 

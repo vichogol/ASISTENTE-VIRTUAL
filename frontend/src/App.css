@@ -1,4 +1,5 @@
 
+.app-shell { overflow-anchor: none; }
 .container { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
 .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 10; padding: 12px; background: white; transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
@@ -38,7 +39,7 @@
 .export-button:hover { background: #eef3fc; }
 .availability { display: flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--muted); margin-top: 3px; }
 .availability span { background: #168664; width: 7px; height: 7px; border-radius: 50%; }
-.chat-history { display: flex; flex-direction: column; gap: 20px; padding: 26px 23px 24px; min-height: 318px; max-height: min(640px, 65vh); overflow: auto; overscroll-behavior: contain; }
+.chat-history { display: flex; flex-direction: column; gap: 20px; padding: 20px 23px 16px; max-height: min(640px, 65vh); overflow: auto; overscroll-behavior: contain; }
 .assistant-turn { display: flex; align-items: flex-start; gap: 11px; }
 .message-avatar { width: 35px; height: 35px; }
 .avatar-orbit { position: relative; }
@@ -72,12 +73,12 @@
 .thinking-dots i:nth-child(2) { animation-delay: .16s; }
 .thinking-dots i:nth-child(3) { animation-delay: .32s; }
 
-.composer { padding: 17px 22px 16px; border-top: 1px solid #e9edf5; background: #fbfcff; }
+.composer { padding: 12px 22px; border-top: 1px solid #e9edf5; background: #fbfcff; }
 .composer-row { display: flex; align-items: stretch; gap: 9px; }
 .composer input { width: 100%; min-width: 0; padding: 13px 15px; border: 1px solid #cfd9ea; border-radius: 11px; background: #fff; color: var(--navy); }
 .composer input::placeholder { color: #5b6780; opacity: 1; }
 .composer p { margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: .8rem; color: #52617b; }
-.composer .captcha { max-width: 100%; margin-top: 10px; }
+.composer .captcha { max-width: 100%; }
 .primary-button { min-height: 46px; display: inline-flex; justify-content: center; align-items: center; gap: 10px; background: var(--blue); color: white; border: 1px solid transparent; border-radius: 10px; padding: 10px 15px; font-weight: 670; line-height: 1.2; text-decoration: none; }
 .primary-button:not(:disabled):hover { background: #06469e; }
 .primary-button:disabled { background: #e4eaf5; color: #4a5976; }
@@ -107,7 +108,7 @@
 .help-card p { font-size: .85rem; color: var(--muted); margin: 3px 0; }
 .help-card a { display: inline-flex; align-items: center; gap: 5px; font-size: .89rem; font-weight: 700; text-decoration: none; }
 .help-card a:hover { text-decoration: underline; }
-.site-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid #ffffff3b; color: #eef0ff; padding-block: 16px; font-size: .85rem; margin-top: 23px; }
+.site-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid #ffffff3b; color: #eef0ff; padding-block: 12px; font-size: .85rem; margin-top: 20px; }
 .site-footer a { text-decoration: none; color: #eef0ff; }
 .site-footer a:hover { text-decoration: underline; }
 
@@ -207,7 +208,7 @@ body:has(.map-dialog[open]) { overflow: hidden; }
   .hero::after { background: linear-gradient(90deg, #1b2257 18%, #1b2257e8 58%, #1b225787); }
   .hero-photo { width: 100%; }
   .workspace { grid-template-columns: 1fr; margin-top: 13px; }
-  .chat-history { min-height: 285px; max-height: min(560px, 69vh); }
+  .chat-history { max-height: min(560px, 69vh); }
   .map-art { height: 156px; }
   .map-dialog { inset: 0; margin: 0; width: 100%; max-height: none; height: 100dvh; border: 0; border-radius: 0; }
   .map-heading { position: sticky; top: 0; z-index: 2; background: white; align-items: center;
@@ -232,7 +233,6 @@ body:has(.map-dialog[open]) { overflow: hidden; }
   .topic-grid button { min-height: 49px; }
   .topic-grid button > svg:last-child { display: none; }
   .topic-icon { width: 29px; height: 29px; }
-  .chat-history { min-height: 275px; }
   .place-preview { grid-template-columns: 1fr; }
   .place-preview .building-photo { min-height: 117px; }
   .send { padding-inline: 11px; }

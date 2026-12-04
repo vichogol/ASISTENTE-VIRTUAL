@@ -10,7 +10,7 @@ from time import monotonic
 
 from app.services.knowledge import FAQ, normalize
 from app.services.retrieval import (
-    GENERIC_MODIFIERS, INTENT_TERMS, INTENTS, RARE_FREQUENCY, Match, Retriever,
+    GENERIC_MODIFIERS, INTENT_TERMS, INTENTS, QUERY_MARKERS, RARE_FREQUENCY, Match, Retriever,
     one_edit, qualifiers, signature, stem, tokens,
 )
 
@@ -422,6 +422,15 @@ def nearby_reply() -> str:
     return choice(NEARBY_REPLIES)
 
 
+def is_topic_only(question: str, words: frozenset[str]) -> bool:
+    return (
+        0 < len(words) <= 4
+        and not words & INTENT_ONLY
+        and not qualifiers(words)
+        and not QUERY_MARKERS.intersection(normalize(question).split())
+    )
+
+
 def suggestions(options: tuple[Option, ...], records: dict[str, FAQ]) -> list[dict[str, str]]:
     return [
         {"label": option.label, "question": faq.question}
@@ -455,6 +464,7 @@ def intent_options(words: frozenset[str], records: dict[str, FAQ]) -> tuple[Opti
 
 def nearby_questions(
     question: str, words: frozenset[str], ranked: list[Match], engine: "Retriever",
+    *, topic_only: bool = False,
 ) -> list[dict[str, str]]:
     """Ofrece preguntas parecidas solo si su título cubre todo lo consultado.
 
@@ -486,6 +496,8 @@ def nearby_questions(
         body_roots = {stem(word) for word in tokens(faq.text)}
         if not faq.reviewed or item.score < .45:
             continue
+        if topic_only and not subject_roots <= title_roots:
+            continue
         if not required_roots <= title_roots | body_roots:
             continue
         # El título debe nombrar al menos un tema consultado. Que solo comparta
@@ -501,9 +513,9 @@ def nearby_questions(
             # Una palabra común solo puede faltar del título si es el cuerpo
             # quien la menciona de pasada; eso no identifica la ficha.
             continue
-        # Una ficha que agrega una condición no preguntada (descuento,
-        # prescripción, fecha) no es una opción equivalente.
-        if qualifiers(title) - asked:
+        # Para un tema suelto, las condiciones sirven como opciones que el
+        # vecino puede elegir. En una consulta concreta, deben coincidir.
+        if not topic_only and qualifiers(title) - asked:
             continue
         if normalize(faq.question) == current or len(faq.question) > 140:
             continue

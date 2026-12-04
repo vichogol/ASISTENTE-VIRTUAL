@@ -108,6 +108,19 @@ def test_broad_queries_outside_predefined_topics_offer_matching_questions():
     assert not result["sources"] and not result["referral"]
 
 
+@pytest.mark.parametrize(("message", "subject"), [
+    ("TAG", "tag"), ("multas TAG", "tag"), ("patentes comerciales", "patente"),
+])
+def test_topic_only_queries_offer_relevant_questions_before_answering(message, subject):
+    result = asyncio.run(rag.answer(message))
+    assert "Quizás quisiste decir" in result["intro"]
+    assert len(result["suggestions"]) >= 2
+    assert all(subject in option["question"].lower() for option in result["suggestions"])
+    assert not result["sources"] and not result["actions"] and not result["referral"]
+    confirmed = asyncio.run(rag.answer(result["suggestions"][0]["question"]))
+    assert confirmed["sources"]
+
+
 @pytest.mark.parametrize(("message", "detail"), [("horario", "recinto"), ("requisitos", "trámite"), ("trámites en línea", "en línea")])
 def test_bare_intents_ask_for_the_procedure_or_place(message, detail):
     result = asyncio.run(rag.answer(message))
